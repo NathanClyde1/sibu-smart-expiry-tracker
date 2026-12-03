@@ -9,6 +9,10 @@ ThemeData appTheme() {
     colorScheme: scheme,
     useMaterial3: true,
     scaffoldBackgroundColor: const Color(0xFFF3F6F4),
+    navigationBarTheme: const NavigationBarThemeData(
+      indicatorColor: Colors.transparent,
+      overlayColor: WidgetStatePropertyAll(Colors.transparent),
+    ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: Colors.white,
