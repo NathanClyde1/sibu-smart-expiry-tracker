@@ -206,6 +206,14 @@ a real user, an administrator must correct them and tick "Verified".
 - SQLite on Windows locks the file; stop the API before deleting `server/data/app.db`.
 - `flutter_mobile_app/` has no `android/` or `ios/` folders until `flutter create` is run. Run it
   once and commit them — native plugins need the platform config shared, not regenerated per machine.
+- **Emulator boots with no internet** (`ping 8.8.8.8` → 100% loss, no default route). The API 37
+  Play image's virtual Wi-Fi does not get a gateway. Launch it with Wi-Fi emulation off instead of
+  using `flutter emulators --launch`:
+  ```powershell
+  & "$env:LOCALAPPDATA\Android\Sdk\emulator\emulator.exe" -avd <avd-name> -no-snapshot-load -dns-server 8.8.8.8 -feature -Wifi
+  ```
+  Install the app once with `adb install -r build\app\outputs\flutter-apk\app-debug.apk`, then use
+  `flutter run` for hot reload.
 
 ## Next modules: where they plug in
 
