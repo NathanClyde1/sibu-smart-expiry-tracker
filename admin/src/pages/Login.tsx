@@ -41,7 +41,7 @@ export default function Login({ onSignedIn }: { onSignedIn: (user: User) => void
             ♻
           </span>
           <div>
-            <strong>Sibu Disposal Guide</strong>
+            <strong>Keep &amp; Clear</strong>
             <small>Local recycling &amp; disposal</small>
           </div>
         </div>

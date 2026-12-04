@@ -19,7 +19,7 @@ export default function Layout({
             ♻
           </span>
           <div>
-            <strong>Sibu Disposal Guide</strong>
+            <strong>Keep &amp; Clear</strong>
             <small>Admin console</small>
           </div>
         </div>

@@ -1,4 +1,4 @@
-# Smart Expiry Guide — Flutter client
+# Keep & Clear — Flutter client
 
 Sibu household app: sign in, pantry, disposal map, expiry alerts.
 

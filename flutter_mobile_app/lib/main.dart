@@ -56,7 +56,7 @@ class _SmartExpiryAppState extends State<SmartExpiryApp> {
     final session = _session;
 
     return MaterialApp(
-      title: 'Sibu Disposal Guide',
+      title: 'Keep & Clear',
       debugShowCheckedModeBanner: false,
       theme: appTheme(),
       home: session == null

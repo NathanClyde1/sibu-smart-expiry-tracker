@@ -40,7 +40,7 @@ class AuthScaffold extends StatelessWidget {
                   const Icon(Icons.recycling, size: 40, color: Color(0xFF1F7A52)),
                   const SizedBox(height: 14),
                   Text(
-                    'Sibu Disposal Guide',
+                    'Keep & Clear',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.labelLarge?.copyWith(
                           color: const Color(0xFF5D6F66),

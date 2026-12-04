@@ -4,7 +4,7 @@ Context for anyone (human or AI) picking this repo up.
 
 ## What this project is
 
-**Smart Expiry and Local Disposal Guide** — an app for households in Sibu, Sarawak, to waste less
+**Keep & Clear** (Smart Expiry and Local Disposal Guide) — an app for households in Sibu, Sarawak, to waste less
 food and dispose of what is left correctly.
 
 The full concept has six parts. **Only the first two are built:**

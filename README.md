@@ -1,8 +1,10 @@
-# Smart Expiry and Local Disposal Guide
+# Keep & Clear
 
-Auth + admin backend for a Sibu food-waste app. Households sign in through Supabase Auth in the
-Flutter client; the web console lets council administrators maintain the recycling centres and
-item categories the app shows.
+Smart Expiry and Local Disposal Guide — an app for households in Sibu, Sarawak, to waste less food
+and dispose of what is left correctly.
+
+Households sign in through Supabase Auth in the Flutter client; the web console lets council
+administrators maintain the recycling centres and item categories the app shows.
 
 **Built so far:** secure authentication (household via Supabase, admin via the local API) and the
 web admin dashboard. The pantry, offline cache, notifications and map are not implemented — see

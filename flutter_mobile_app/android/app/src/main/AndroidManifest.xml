@@ -3,7 +3,7 @@
          profile manifests, and this app talks to Supabase on every screen. -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="Smart Expiry Guide"
+        android:label="Keep &amp; Clear"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
