@@ -1,0 +1,14 @@
+# Store LF in the repo so a Windows and a macOS checkout produce identical
+# diffs. Four developers on mixed setups otherwise churn every file they touch.
+* text=auto
+*.sh text eol=lf
+*.bat text eol=crlf
+
+# Never "diff" or corrupt binary assets.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.db binary
+*.sqlite binary

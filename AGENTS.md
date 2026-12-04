@@ -159,6 +159,10 @@ Two differences from the SQLite side that will bite later:
   enum in the client. Decide before building the suggestion screen.
 - `recycling_centers` has no `is_verified`, `opening_hours` or `notes` column, so the admin
   console's verification workflow cannot move over as-is.
+- **Only 2 of the 4 seeded centres are in Supabase.** `server/src/seed-data.ts` seeds four into
+  SQLite; Supabase holds Tzu-Chi (Jalan Pedada) and Jalan Pahlawan, with different names. The map
+  will show two pins until someone inserts the other two, and "Verified" cannot be recorded there
+  at all because the column does not exist.
 
 `supabase/schema.sql` in this repo sets up `profiles` (table, signup trigger, RLS, column grants).
 Re-running it is safe and only fills in what is missing.

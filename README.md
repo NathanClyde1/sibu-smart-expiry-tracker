@@ -29,6 +29,7 @@ The database is created and seeded on first start at `server/data/app.db`.
 | --- | --- |
 | `npm run dev` | API (:4000) and admin console (:5173) together |
 | `npm test` | API test suite (temp DB, no server required) |
+| `npm run typecheck` | TypeScript check for `server` and `admin`, no build output |
 | `npm run build` | Type-check and build both packages |
 | `npm run seed` | Re-run seeding by hand (idempotent) |
 | `npm run setup:features` | Create the Flutter feature folders and print the branch rules |
@@ -217,6 +218,8 @@ Only the tech lead edits `pubspec.yaml` — ask before adding another plugin.
 - Admin refresh tokens are rotated on every use and stored hashed; replay revokes the family.
 - Passwords are scrypt-hashed on the API; Supabase hashes its own.
 - Registration cannot create an admin on either side.
-- `profiles.is_admin` is not client-writable — RLS plus column grants.
+- `profiles.is_admin` is not client-writable — **column grants only**. Row-level security cannot
+  stop it: the row belongs to the user, so the policy allows the update. Re-granting `is_admin` for
+  convenience reopens the hole for every signed-in user.
 - Login is rate limited per IP and email on the API.
 - Seeded coordinates are approximate and must be verified before the app routes anyone with them.
