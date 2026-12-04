@@ -95,6 +95,17 @@ Native plugins in play: `image_picker` (camera/gallery) and `google_mlkit_text_r
 identical on every machine. ML Kit needs `minSdkVersion 21` and no Android permission; on iOS the
 `Info.plist` keys are mandatory or the app crashes when the picker opens.
 
+Android builds need **NDK 28.2.13676358** installed. Flutter 3.47 adds a stub CMake file so AGP
+downloads the NDK to strip ML Kit's prebuilt native libraries — it is not optional, and without it
+Gradle fails with "Android sdkmanager did not install NDK". Install via Android Studio → SDK Manager
+→ SDK Tools → NDK (Side by side), or:
+
+```powershell
+& "$env:LOCALAPPDATA\Android\Sdk\cmdline-tools\latest\bin\android.exe" sdk install "ndk/28.2.13676358"
+```
+
+The slash form matters: `ndk@...` and `ndk;...` are both rejected by the new Android CLI.
+
 **Before the mobile app works, run `supabase/schema.sql` in the Supabase SQL editor.** Without it
 there is no `profiles` table, so signup leaves no profile and `isAdmin()` always returns false.
 

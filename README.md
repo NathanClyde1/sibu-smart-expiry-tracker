@@ -201,6 +201,17 @@ flow. They are native, so the platform folders must match on every machine:
 - **Android:** ML Kit needs `minSdkVersion 21` (the generated default satisfies it). No storage
   permission is needed — Android 13+ uses the system photo picker, and camera capture goes through
   an intent.
+- **Android NDK 28.2.13676358 is required**, even though no plugin compiles C/C++. Flutter 3.47
+  forces an NDK download so AGP can strip debug symbols from ML Kit's prebuilt libraries. Install it
+  once — easiest is Android Studio → SDK Manager → SDK Tools → **NDK (Side by side)**, or from a
+  terminal:
+
+  ```powershell
+  & "$env:LOCALAPPDATA\Android\Sdk\cmdline-tools\latest\bin\android.exe" sdk install "ndk/28.2.13676358"
+  ```
+
+  Note the `ndk/` slash form. `ndk@28.2.13676358` and `ndk;28.2.13676358` both fail on the new Android
+  CLI. Without the NDK, Gradle fails with "Android sdkmanager did not install NDK".
 - **iOS:** raise the deployment target to 15.0 in `ios/Podfile` (`platform :ios, '15.0'`), and add
   `NSCameraUsageDescription` and `NSPhotoLibraryUsageDescription` to `ios/Runner/Info.plist`. iOS
   rejects the app at runtime without those strings.

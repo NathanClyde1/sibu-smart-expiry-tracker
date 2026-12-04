@@ -7,6 +7,10 @@ plugins {
 android {
     namespace = "com.example.smart_expiry_guide"
     compileSdk = flutter.compileSdkVersion
+    // Required: Flutter 3.47 forces an NDK download so AGP can strip symbols
+    // from ML Kit's prebuilt native libraries. Install it with
+    //   android sdk install ndk@28.2.13676358
+    // (or SDK Manager -> SDK Tools -> NDK (Side by side)).
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
