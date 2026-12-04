@@ -176,7 +176,7 @@ wired in `lib/features/shell/main_navigation_screen.dart`.
 
 ```bash
 cd flutter_mobile_app
-flutter create --platforms=android,ios .   # generates android/ and ios/ (not committed)
+flutter create --platforms=android,ios .   # generates android/ and ios/ - commit them
 flutter pub get
 flutter run
 ```
@@ -187,6 +187,26 @@ of the client.
 
 Point at a different project with
 `--dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...`.
+
+### Native plugins (camera + OCR)
+
+`image_picker` and `google_mlkit_text_recognition` are in `pubspec.yaml` for the "scan an item"
+flow. They are native, so the platform folders must match on every machine:
+
+- **Flutter 3.32 / Dart 3.8 or newer** is the floor (set by the ML Kit plugin).
+- Run `flutter create --platforms=android,ios .` **once** and commit `android/` and `ios/`. They are
+  no longer gitignored, and `pubspec.lock` is committed too, so all four developers resolve the same
+  plugin versions. Without this, each machine gets a different `minSdk` and iOS target.
+- **Android:** ML Kit needs `minSdkVersion 21` (the generated default satisfies it). No storage
+  permission is needed — Android 13+ uses the system photo picker, and camera capture goes through
+  an intent.
+- **iOS:** raise the deployment target to 15.0 in `ios/Podfile` (`platform :ios, '15.0'`), and add
+  `NSCameraUsageDescription` and `NSPhotoLibraryUsageDescription` to `ios/Runner/Info.plist`. iOS
+  rejects the app at runtime without those strings.
+- OCR runs on-device; there is no API key and no network call. The bundled text model adds roughly
+  4 MB per Android ABI.
+
+Only the tech lead edits `pubspec.yaml` — ask before adding another plugin.
 
 
 ## Security notes

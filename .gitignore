@@ -12,11 +12,12 @@ flutter_mobile_app/.dart_tool/
 flutter_mobile_app/build/
 flutter_mobile_app/.flutter-plugins
 flutter_mobile_app/.flutter-plugins-dependencies
-flutter_mobile_app/pubspec.lock
-flutter_mobile_app/android/
-flutter_mobile_app/ios/
-flutter_mobile_app/web/
 flutter_mobile_app/.idea/
+
+# android/ and ios/ are committed on purpose: native plugins (image_picker,
+# ML Kit) need identical minSdk, iOS deployment target and Info.plist keys on
+# every machine. pubspec.lock is committed too, so all four developers resolve
+# the same plugin versions.
 
 .DS_Store
 Thumbs.db

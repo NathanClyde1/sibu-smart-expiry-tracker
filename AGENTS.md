@@ -81,13 +81,19 @@ Mobile:
 
 ```bash
 cd flutter_mobile_app
-flutter create --platforms=android,ios .   # generates android/ and ios/ (not committed)
+flutter create --platforms=android,ios .   # generates android/ and ios/ - commit them
 flutter pub get
 flutter run
 ```
 
 `flutter_mobile_app/lib/core/config.dart` holds the Supabase URL and publishable key, overridable
 with `--dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...`.
+
+Native plugins in play: `image_picker` (camera/gallery) and `google_mlkit_text_recognition`
+(on-device OCR). Floor is Flutter 3.32 / Dart 3.8. `android/` and `ios/` are committed on purpose so
+`minSdk`, the iOS deployment target (15.0) and the `Info.plist` camera/photo usage strings are
+identical on every machine. ML Kit needs `minSdkVersion 21` and no Android permission; on iOS the
+`Info.plist` keys are mandatory or the app crashes when the picker opens.
 
 **Before the mobile app works, run `supabase/schema.sql` in the Supabase SQL editor.** Without it
 there is no `profiles` table, so signup leaves no profile and `isAdmin()` always returns false.
@@ -183,7 +189,8 @@ a real user, an administrator must correct them and tick "Verified".
 - `DATABASE_PATH` is resolved against the repo root, not the cwd.
 - Changing `JWT_SECRET` invalidates every session — expected, but surprising in dev.
 - SQLite on Windows locks the file; stop the API before deleting `server/data/app.db`.
-- `flutter_mobile_app/` has no `android/` or `ios/` folders until `flutter create` is run.
+- `flutter_mobile_app/` has no `android/` or `ios/` folders until `flutter create` is run. Run it
+  once and commit them — native plugins need the platform config shared, not regenerated per machine.
 
 ## Next modules: where they plug in
 

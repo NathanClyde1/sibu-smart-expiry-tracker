@@ -4,12 +4,18 @@ publish_to: "none"
 version: 0.1.0
 
 environment:
-  sdk: ">=3.4.0 <4.0.0"
+  # Floor set by google_mlkit_text_recognition ^0.16.0 (needs Dart 3.8 / Flutter 3.32).
+  sdk: ">=3.8.0 <4.0.0"
 
 dependencies:
   flutter:
     sdk: flutter
   supabase_flutter: ^2.8.0
+
+  # Camera/gallery picker and on-device OCR for the "scan an item" flow.
+  # Dependency versions are tech-lead changes - see README "Native plugins".
+  image_picker: ^1.0.0 # pub picks the newest build your Flutter SDK supports
+  google_mlkit_text_recognition: ^0.16.0
 
 dev_dependencies:
   flutter_test:
