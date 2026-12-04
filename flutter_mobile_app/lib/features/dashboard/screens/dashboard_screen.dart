@@ -72,10 +72,10 @@ class _CountdownLegend extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
+    return const Wrap(
       spacing: 8,
       runSpacing: 8,
-      children: const [
+      children: [
         _LegendChip(label: 'Expired / today', color: Color(0xFFB3352F)),
         _LegendChip(label: '1–3 days', color: Color(0xFFC08A1E)),
         _LegendChip(label: '4+ days', color: Color(0xFF1F7A52)),
