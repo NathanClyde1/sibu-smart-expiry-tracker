@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { api, type Centre } from '../api';
+import { createCentre, deleteCentre, listCentres, updateCentre, type Centre } from '../api';
 import { Field, Modal } from '../components/Modal';
 
 interface Draft {
@@ -48,8 +48,7 @@ export default function Centres() {
 
   async function load() {
     try {
-      const { centres: rows } = await api<{ centres: Centre[] }>('/api/admin/centres');
-      setCentres(rows);
+      setCentres(await listCentres());
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load centres');
@@ -115,12 +114,9 @@ export default function Centres() {
     setBusy(true);
     try {
       if (editing === 'new') {
-        await api('/api/admin/centres', { method: 'POST', body: JSON.stringify(payload) });
+        await createCentre(payload);
       } else if (editing) {
-        await api(`/api/admin/centres/${editing.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify(payload),
-        });
+        await updateCentre(editing.id, payload);
       }
       setEditing(null);
       await load();
@@ -136,7 +132,7 @@ export default function Centres() {
       return;
     }
     try {
-      await api(`/api/admin/centres/${centre.id}`, { method: 'DELETE' });
+      await deleteCentre(centre.id);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not delete centre');
@@ -145,10 +141,7 @@ export default function Centres() {
 
   async function toggleVerified(centre: Centre) {
     try {
-      await api(`/api/admin/centres/${centre.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ isVerified: !centre.isVerified }),
-      });
+      await updateCentre(centre.id, { isVerified: !centre.isVerified });
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not update centre');

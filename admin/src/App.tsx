@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { api, refreshSession, setAccessToken, setSignedOutHandler, type User } from './api';
+import { getSessionUser, setSignedOutHandler, signOut, type User } from './api';
 import Layout from './components/Layout';
 import Categories from './pages/Categories';
 import Centres from './pages/Centres';
@@ -15,22 +15,14 @@ export default function App() {
     setSignedOutHandler(() => setUser(null));
 
     void (async () => {
-      // A reload has no access token; the httpOnly cookie is the only way back in.
-      if (await refreshSession()) {
-        try {
-          const { user: me } = await api<{ user: User }>('/api/auth/me');
-          setUser(me);
-        } catch {
-          setUser(null);
-        }
-      }
+      // supabase-js restores the persisted session; only admins get a User back.
+      setUser(await getSessionUser());
       setBooting(false);
     })();
   }, []);
 
-  async function signOut() {
-    await api('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
-    setAccessToken(null);
+  async function handleSignOut() {
+    await signOut();
     setUser(null);
   }
 
@@ -53,7 +45,7 @@ export default function App() {
             You are signed in as <strong>{user.email}</strong>, a household account. The recycling
             directory is managed by council administrators only.
           </p>
-          <button className="btn" onClick={signOut}>
+          <button className="btn" onClick={handleSignOut}>
             Sign out
           </button>
         </div>
@@ -63,7 +55,7 @@ export default function App() {
 
   return (
     <BrowserRouter>
-      <Layout user={user} onSignOut={signOut}>
+      <Layout user={user} onSignOut={handleSignOut}>
         <Routes>
           <Route path="/" element={<Overview />} />
           <Route path="/centres" element={<Centres />} />

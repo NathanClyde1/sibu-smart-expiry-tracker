@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, type Category, type Centre, type Stats } from '../api';
+import { getStats, listCategories, listCentres, type Category, type Centre, type Stats } from '../api';
 
 export default function Overview() {
   const [stats, setStats] = useState<Stats | null>(null);
@@ -12,13 +12,13 @@ export default function Overview() {
     void (async () => {
       try {
         const [statsRes, centresRes, categoriesRes] = await Promise.all([
-          api<Stats>('/api/admin/stats'),
-          api<{ centres: Centre[] }>('/api/admin/centres'),
-          api<{ categories: Category[] }>('/api/admin/categories'),
+          getStats(),
+          listCentres(),
+          listCategories(),
         ]);
         setStats(statsRes);
-        setCentres(centresRes.centres);
-        setCategories(categoriesRes.categories);
+        setCentres(centresRes);
+        setCategories(categoriesRes);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Could not load overview');
       }

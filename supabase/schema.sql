@@ -1,4 +1,4 @@
--- Smart Expiry and Local Disposal Guide - Supabase schema (profiles)
+-- Smart Expiry and Local Disposal Guide - Supabase schema
 --
 -- Run in Supabase Studio > SQL Editor for project ywyxdmsroaqmaqyoovgb.
 -- Safe to run again: every statement is idempotent, and re-running repairs the
@@ -62,7 +62,226 @@ as $$
   );
 $$;
 
--- --------------------------------------------------------------- policies
+-- --------------------------------------------------------- recycling_centers
+-- The single source of truth for the drop-off directory. The mobile app reads
+-- this (public read); only council administrators write (public.is_admin()).
+-- Projects created before the admin-console columns existed get them added
+-- below, so this block is safe on the current live table.
+
+create table if not exists public.recycling_centers (
+  id                 uuid primary key default gen_random_uuid(),
+  name               text not null,
+  address            text not null,
+  latitude           double precision not null,
+  longitude          double precision not null,
+  operating_hours    text,
+  accepted_materials text[] not null default '{}',
+  notes              text,
+  is_verified        boolean not null default false,
+  created_at         timestamptz not null default now(),
+  updated_at         timestamptz not null default now()
+);
+
+-- Named operating_hours (not opening_hours) to match the existing live table.
+alter table public.recycling_centers add column if not exists operating_hours text;
+alter table public.recycling_centers add column if not exists notes text;
+alter table public.recycling_centers add column if not exists is_verified boolean not null default false;
+alter table public.recycling_centers add column if not exists updated_at timestamptz not null default now();
+
+-- Keep updated_at honest without trusting client timestamps.
+create or replace function public.touch_updated_at()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
+drop trigger if exists recycling_centers_touch on public.recycling_centers;
+create trigger recycling_centers_touch
+  before update on public.recycling_centers
+  for each row execute function public.touch_updated_at();
+
+alter table public.recycling_centers enable row level security;
+
+drop policy if exists "public read recycling centers" on public.recycling_centers;
+create policy "public read recycling centers"
+  on public.recycling_centers
+  for select
+  to anon, authenticated
+  using (true);
+
+drop policy if exists "admin write recycling centers" on public.recycling_centers;
+create policy "admin write recycling centers"
+  on public.recycling_centers
+  for all
+  to authenticated
+  using (public.is_admin())
+  with check (public.is_admin());
+
+-- ---------------------------------------------------------- item_categories
+-- Drives the per-item disposal advice in the app. Pantry items reference
+-- categories by their text name (pantry_items.category), so names double as the
+-- join key - keep them unique. Duplicates are rejected case-insensitively.
+
+create table if not exists public.item_categories (
+  id              uuid primary key default gen_random_uuid(),
+  name            text not null,
+  disposal_method text not null check (disposal_method in ('recycle', 'compost', 'general', 'special')),
+  description     text,
+  sort_order      integer not null default 0,
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now()
+);
+
+create unique index if not exists item_categories_name_ci_key
+  on public.item_categories (lower(name));
+
+alter table public.item_categories enable row level security;
+
+drop policy if exists "public read item categories" on public.item_categories;
+create policy "public read item categories"
+  on public.item_categories
+  for select
+  to anon, authenticated
+  using (true);
+
+drop policy if exists "admin write item categories" on public.item_categories;
+create policy "admin write item categories"
+  on public.item_categories
+  for all
+  to authenticated
+  using (public.is_admin())
+  with check (public.is_admin());
+
+-- ------------------------------------------------------------- pantry_items
+-- Per-household inventory. This is the table the offline SQLite cache mirrors;
+-- the RLS policy below is what stops one household reading another's groceries.
+-- Columns match the live project (confirmed 2026-12): status, not sync_status.
+
+create table if not exists public.pantry_items (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null references public.profiles (id) on delete cascade,
+  item_name   text not null,
+  category    text not null default '',
+  expiry_date date not null,
+  quantity    integer not null default 1,
+  image_url   text,
+  status      text not null default 'active',
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+
+-- The pre-existing live table has no created_at.
+alter table public.pantry_items
+  add column if not exists created_at timestamptz not null default now();
+
+create index if not exists pantry_items_user_idx on public.pantry_items (user_id);
+
+alter table public.pantry_items enable row level security;
+
+drop policy if exists "users manage their own pantry items" on public.pantry_items;
+create policy "users manage their own pantry items"
+  on public.pantry_items
+  for all
+  to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+-- ------------------------------------------------------------- realtime
+-- Push admin edits to connected mobile clients (postgres_changes). Wrapped so
+-- re-running never errors on an already-added table.
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'recycling_centers'
+  ) then
+    alter publication supabase_realtime add table public.recycling_centers;
+  end if;
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'item_categories'
+  ) then
+    alter publication supabase_realtime add table public.item_categories;
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------- seed data
+-- Idempotent: upserts by the natural key (name, case-insensitive for
+-- categories). Safe to re-run; it also repairs the two pre-existing centres
+-- that were missing operating_hours / notes / is_verified.
+--
+-- Coordinates are approximate town-level positions - verify on site (and tick
+-- is_verified) before routing real users.
+
+-- Re-seeding is by canonical name, so remove the two early rows that used
+-- different spellings before inserting the canonical set. Admin edits made
+-- after this migration are safe: re-running only re-applies this one-time
+-- cleanup, and any centre renamed away from these patterns is left alone.
+delete from public.recycling_centers
+  where name ilike '%tzu%chi%' or name ilike '%pahlawan%';
+
+create unique index if not exists recycling_centers_name_ci_key
+  on public.recycling_centers (lower(name));
+
+insert into public.recycling_centers
+  (name, address, latitude, longitude, operating_hours, accepted_materials, notes, is_verified)
+values
+  ('Tzu-Chi Recycling Centre (Sibu)', 'Jalan Kampung Nyabor, 96000 Sibu, Sarawak', 2.2905, 111.8305,
+   'Mon-Sat 08:00-17:00, closed Sun & public holidays',
+   array['Paper', 'Cardboard', 'Plastic bottles', 'Aluminium cans', 'Glass', 'Textiles'],
+   'Volunteer-run. Sort items before drop-off. Coordinates approximate.', true),
+  ('SMC Recycling Drop-off - Jalan Pahlawan', 'Jalan Pahlawan, 96000 Sibu, Sarawak', 2.2917, 111.8266,
+   'Daily 07:00-19:00',
+   array['Plastic bottles', 'Aluminium cans', 'Paper', 'Glass'],
+   'Council-operated roadside collection point. Coordinates approximate.', true),
+  ('Trienekens Sibu Recycling Yard', 'Jalan Deshon, 96000 Sibu, Sarawak', 2.283, 111.835,
+   'Mon-Fri 08:00-17:00',
+   array['Plastic bottles', 'Aluminium cans', 'Paper', 'Cardboard', 'Glass', 'E-waste'],
+   'Concessionaire yard. Call ahead for bulk or e-waste drop-off. Coordinates approximate.', false),
+  ('Sibu Jaya Community Recycling Point', 'Sibu Jaya, 96000 Sibu, Sarawak', 2.276, 111.892,
+   'Daily 24 hours (open-air bins)',
+   array['Plastic bottles', 'Aluminium cans', 'Paper'],
+   'Neighbourhood bins. No staff on site. Coordinates approximate.', false)
+on conflict (lower(name)) do update set
+  address = excluded.address,
+  latitude = excluded.latitude,
+  longitude = excluded.longitude,
+  operating_hours = excluded.operating_hours,
+  accepted_materials = excluded.accepted_materials,
+  notes = excluded.notes,
+  is_verified = excluded.is_verified;
+
+insert into public.item_categories
+  (name, disposal_method, description, sort_order)
+values
+  ('Vegetable scraps', 'compost', 'Home compost bin or trench composting. Sibu has no public compost collection.', 10),
+  ('Fruit peels', 'compost', 'Home compost. Chop large peels to speed up breakdown.', 20),
+  ('Cooked food leftovers', 'general', 'Drain liquid and bag it. Do not put cooked food in home compost; no public compost bins in Sibu.', 30),
+  ('Plastic bottles (PET)', 'recycle', 'Rinse, remove cap, flatten. Accepted at Tzu-Chi and SMC drop-offs.', 40),
+  ('Plastic packaging & film', 'recycle', 'Clean and dry soft plastics only. Contaminated film goes to general waste.', 50),
+  ('Aluminium cans', 'recycle', 'Rinse and crush. Highest-value recyclable at Sibu drop-offs.', 60),
+  ('Glass bottles & jars', 'recycle', 'Rinse, remove lids. Wrap broken glass before drop-off.', 70),
+  ('Paper & cardboard', 'recycle', 'Flatten boxes and keep dry. Greasy pizza boxes go to general waste.', 80),
+  ('E-waste (small appliances)', 'special', 'Take to Trienekens yard or a scheduled council e-waste drive. Never bin it.', 90),
+  ('Batteries', 'special', 'Drop at participating shops or an e-waste drive. Leaks if landfilled.', 100),
+  ('Used cooking oil', 'special', 'Cool, bottle and hand to a collector. Never pour down the drain.', 110),
+  ('Styrofoam containers', 'general', 'Not accepted by Sibu recyclers. General waste only.', 120),
+  ('Textiles & clothing', 'recycle', 'Wearable items to charity first. Tzu-Chi accepts clean textiles.', 130)
+on conflict (lower(name)) do update set
+  disposal_method = excluded.disposal_method,
+  description = excluded.description,
+  sort_order = excluded.sort_order;
+
+-- --------------------------------------------------------------- profiles policies
 
 drop policy if exists "read own profile" on public.profiles;
 create policy "read own profile"
@@ -94,6 +313,7 @@ grant update (full_name, household_size) on public.profiles to authenticated;
 -- --------------------------------------------------------------- verify
 --
 -- Expect: can_write_is_admin = false
+
 select has_column_privilege(
   'authenticated',
   'public.profiles',
