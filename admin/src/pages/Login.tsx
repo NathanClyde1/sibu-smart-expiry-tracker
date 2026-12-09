@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { api, setAccessToken, type User } from '../api';
+import { signIn, type User } from '../api';
 
 export default function Login({ onSignedIn }: { onSignedIn: (user: User) => void }) {
   const [email, setEmail] = useState('');
@@ -12,20 +12,8 @@ export default function Login({ onSignedIn }: { onSignedIn: (user: User) => void
     setError(null);
     setBusy(true);
     try {
-      const result = await api<{ accessToken: string; user: User }>('/api/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ email, password }),
-      });
-      setAccessToken(result.accessToken);
-
-      if (result.user.role !== 'admin') {
-        await api('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
-        setAccessToken(null);
-        setError('That account is a household account. Only administrators can open this console.');
-        return;
-      }
-
-      onSignedIn(result.user);
+      const user = await signIn(email, password);
+      onSignedIn(user);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign in failed');
     } finally {

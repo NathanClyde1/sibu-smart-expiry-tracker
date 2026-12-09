@@ -4,53 +4,47 @@ Smart Expiry and Local Disposal Guide — an app for households in Sibu, Sarawak
 and dispose of what is left correctly.
 
 Households sign in through Supabase Auth in the Flutter client; the web console lets council
-administrators maintain the recycling centres and item categories the app shows.
+administrators maintain the recycling centres and item categories the app shows. Both clients talk
+to the **same Supabase project** — the admin console calls it directly from the browser, and
+row-level security (see `supabase/schema.sql`) decides who may read or write what. There is no
+other backend.
 
-**Built so far:** secure authentication (household via Supabase, admin via the local API) and the
-web admin dashboard. The pantry, offline cache, notifications and map are not implemented — see
-`AGENTS.md` for the open backend decision.
+**Built so far:** secure authentication (Supabase, household and admin), the web admin dashboard
+(centres, categories, overview), and the shared cloud schema (`profiles`, `recycling_centers`,
+`item_categories`, `pantry_items` with RLS and seed data). The pantry UI, offline cache,
+notifications and map are in progress.
 
 ## Quick start
 
 ```bash
-cp .env.example .env
-node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"   # paste into JWT_SECRET
+cp admin/.env.example admin/.env     # set VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY
 npm install
 npm run dev
 ```
 
 - Admin console: <http://localhost:5173>
-- API: <http://localhost:4000/api/health>
-- Seeded sign-in: `admin@sibu.gov.my` / the `SEED_ADMIN_PASSWORD` in your `.env`
 
-The database is created and seeded on first start at `server/data/app.db`.
+Admin access is a Supabase account with `profiles.is_admin = true`. There is no seeded admin
+account any more — create the user in Supabase Studio (Authentication > Add user), then promote
+it in the SQL editor:
+
+```sql
+update public.profiles set is_admin = true where id = '<user-uuid>';
+```
+
+**One-time setup:** run `supabase/schema.sql` in the Supabase SQL editor. It creates the tables,
+the signup trigger, the RLS policies and the seeded Sibu directory (4 centres, 13 categories), and
+it is safe to re-run.
 
 ## Scripts
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev` | API (:4000) and admin console (:5173) together |
-| `npm test` | API test suite (temp DB, no server required) |
-| `npm run typecheck` | TypeScript check for `server` and `admin`, no build output |
-| `npm run build` | Type-check and build both packages |
-| `npm run seed` | Re-run seeding by hand (idempotent) |
+| `npm run dev` | Admin console on :5173 (Vite dev server) |
+| `npm run typecheck` | TypeScript check for `admin`, no build output |
+| `npm run build` | Type-check and build the console |
 | `npm run setup:features` | Create the Flutter feature folders and print the branch rules |
 | `npm run setup:features -- --check` | Report only; exits 1 if a feature file is missing |
-
-## API
-
-| Method | Path | Who |
-| --- | --- | --- |
-| POST | `/api/auth/register` | anyone — always creates a household |
-| POST | `/api/auth/login` | anyone |
-| POST | `/api/auth/refresh` | cookie or `refreshToken` body |
-| POST | `/api/auth/logout` | authenticated |
-| GET | `/api/auth/me` | authenticated |
-| GET/POST | `/api/admin/centres` | admin |
-| PATCH/DELETE | `/api/admin/centres/:id` | admin |
-| GET/POST | `/api/admin/categories` | admin |
-| PATCH/DELETE | `/api/admin/categories/:id` | admin |
-| GET | `/api/admin/stats` | admin |
 
 ## Team workflow (4 developers)
 
@@ -185,8 +179,9 @@ flutter run
 ```
 
 **One-time setup:** run `supabase/schema.sql` in the Supabase SQL editor. It creates `profiles`,
-the trigger that fills it on signup, and the row-level security that keeps `is_admin` out of reach
-of the client.
+the trigger that fills it on signup, the row-level security that keeps `is_admin` out of reach of
+the client, and the tables the app reads (`recycling_centers`, `item_categories`,
+`pantry_items`).
 
 Point at a different project with
 `--dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...`.
@@ -225,14 +220,17 @@ Only the tech lead edits `pubspec.yaml` — ask before adding another plugin.
 
 ## Security notes
 
-- Household accounts are Supabase identities; admins are local API accounts. They are separate
-  stores today — see `AGENTS.md` for the open decision.
-- Admin access tokens last 15 minutes and live in memory in the browser, never in storage.
-- Admin refresh tokens are rotated on every use and stored hashed; replay revokes the family.
-- Passwords are scrypt-hashed on the API; Supabase hashes its own.
-- Registration cannot create an admin on either side.
+- Both households and admins are Supabase identities now — one user store, one database.
+- Admin writes (centres, categories) are gated by the `public.is_admin()` policy; the directory is
+  publicly readable so the mobile app needs no login to show the map.
 - `profiles.is_admin` is not client-writable — **column grants only**. Row-level security cannot
   stop it: the row belongs to the user, so the policy allows the update. Re-granting `is_admin` for
   convenience reopens the hole for every signed-in user.
-- Login is rate limited per IP and email on the API.
+- Registration can only ever create a household: the client inserts into `profiles`, where the
+  grants do not cover `is_admin`.
+- The admin console's session lives in localStorage (supabase-js default) so a reload stays signed
+  in. That is softer than the retired Express stack's httpOnly cookie, and acceptable here because
+  the console holds no secrets beyond this directory — keep third-party scripts out of
+  `admin/index.html`.
+- Supabase Auth rate-limits and hashes passwords server-side.
 - Seeded coordinates are approximate and must be verified before the app routes anyone with them.

@@ -11,43 +11,39 @@ The full concept has six parts. **Only the first two are built:**
 
 | Part | Status |
 | --- | --- |
-| Secure authentication | built — mobile uses **Supabase Auth**, admin console uses the local API |
-| Web admin backend (Sibu recycling centres, item categories) | built |
+| Secure authentication | built — Supabase Auth for both households (mobile) and admins (console) |
+| Web admin backend (Sibu recycling centres, item categories) | built — React SPA talking directly to Supabase |
 | Flutter mobile client (login, register, account) | written, **not compiled** — no Flutter SDK on the build machine |
 | Pantry / expiry tracker | not started |
 | SQLite offline cache + notifications | not started |
 | GPS map of recycling centres | not started |
 
-## ⚠️ Two backends, on purpose, for now
+## One backend: Supabase
 
 ```
-Flutter app  ──> Supabase (Auth + Postgres)          <- households
-React admin  ──> Express API ──> SQLite (server/data) <- council staff
+Flutter app  ─┐
+              ├─> Supabase (Auth + Postgres + Storage)   <- single source of truth
+React admin  ─┘
 ```
 
-The mobile app is being built against Supabase because the team standardised on it. The admin
-console still runs on the Express API that was written first. **These are two separate user stores
-and two separate databases.**
+The admin console used to sit behind a local Express API with its own SQLite file. That stack was
+retired: the console now calls Supabase from the browser like the mobile app does. One user store,
+one database — edits in the admin console reach the app immediately (the directory tables are in
+the `supabase_realtime` publication).
 
-The duplication is already real: recycling centres exist twice, as `recycling_centers` in Supabase
-and `recycling_centres` in SQLite. Edits in the admin console do **not** reach the app. That is the
-one open architectural decision in this repo: point the admin console at Supabase and retire the
-Express API, or keep the split and accept it. Do not add a third path.
-
-Note the spelling difference when you do: Supabase uses `recycling_centers` (US), SQLite uses
-`recycling_centres` (UK).
+The phone's SQLite cache (when the pantry module lands) is **not** a second backend — it is an
+offline mirror of `pantry_items`, synced by the app.
 
 ## Layout
 
 ```
-server/              Express + TypeScript API, SQLite via better-sqlite3, node:test suite
-admin/               React 18 + Vite admin console (SPA, talks to /api through the Vite proxy)
+admin/               React 18 + Vite admin console (SPA, talks to Supabase directly)
 flutter_mobile_app/  Flutter 3 client, split into feature folders (4 developers)
-supabase/            SQL to run once in the Supabase project
+supabase/            schema.sql - run once in the Supabase project, safe to re-run
 scripts/             setup-features.mjs - folder scaffolding + ownership report
 ```
 
-npm workspaces cover `server` and `admin`. `flutter_mobile_app/` is a separate Flutter project.
+npm workspaces cover `admin` only. `flutter_mobile_app/` is a separate Flutter project.
 
 Inside the Flutter app, each feature owns one folder so branches do not collide:
 
@@ -67,15 +63,15 @@ Branch rules live in `README.md` ("Team workflow"). Shared files - `main.dart`, 
 ## Run it
 
 ```bash
-cp .env.example .env      # then set JWT_SECRET
+cp admin/.env.example admin/.env      # set VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY
 npm install
-npm run dev               # API :4000, admin :5173
-npm test                  # 20 API tests, temp database, no server needed
-npm run build             # tsc + vite build
+npm run dev                           # admin console on :5173
+npm run build                         # tsc + vite build
 ```
 
-First boot seeds an admin account from `SEED_ADMIN_*`, 4 Sibu recycling centres and 13 item
-categories. Seeding is idempotent: it only fills empty tables and never resets a password.
+Admin access: a Supabase user whose `profiles.is_admin` is `true`. Create the user in Supabase
+Studio, then `update public.profiles set is_admin = true where id = '<user-uuid>';`. Household
+accounts that sign into the console are signed straight back out.
 
 Mobile:
 
@@ -106,18 +102,20 @@ Gradle fails with "Android sdkmanager did not install NDK". Install via Android 
 
 The slash form matters: `ndk@...` and `ndk;...` are both rejected by the new Android CLI.
 
-**Before the mobile app works, run `supabase/schema.sql` in the Supabase SQL editor.** Without it
-there is no `profiles` table, so signup leaves no profile and `isAdmin()` always returns false.
+**Before anything works, run `supabase/schema.sql` in the Supabase SQL editor.** Without it there
+is no `profiles` table, so signup leaves no profile and `isAdmin()` always returns false; and there
+are no directory tables for the map or the admin console.
 
-## Authentication — mobile (Supabase)
+## Authentication — mobile and console (Supabase)
 
-`flutter_mobile_app/lib/features/auth/services/auth_service.dart` is the only auth entry point. It
-wraps `supabase_flutter`, which also persists the session in platform secure storage — there is no
-token code in this repo.
+`flutter_mobile_app/lib/features/auth/services/auth_service.dart` and `admin/src/api.ts` are the
+only auth entry points. They wrap `supabase_flutter` / `@supabase/supabase-js`.
 
 - `signUp` sends `data: {full_name}`; the `handle_new_user` trigger copies it into `public.profiles`.
-- `isAdmin()` reads `profiles.is_admin`, returning `false` instead of throwing when the row is
-  missing or RLS hides it.
+- Admin checks go through the `public.is_admin()` RPC (SECURITY DEFINER), never through a
+  client-side flag.
+- The console refuses non-admin accounts: after sign-in it checks `is_admin()` and signs the user
+  back out if false.
 - `profiles.is_admin` is **not client-writable**, but only because of the column grants at the
   bottom of `supabase/schema.sql`. This was verified the hard way: before those grants were
   applied, a signed-in household user could PATCH their own row and set `is_admin = true`.
@@ -130,66 +128,44 @@ token code in this repo.
 - Promote an admin with SQL: `update public.profiles set is_admin = true where id = '<uuid>';`
 
 The publishable (`sb_publishable_...`) key is meant to ship in clients. Never put the secret /
-`service_role` key in the app.
+`service_role` key in either client.
 
-## Authentication — admin console (Express)
-
-- **Access token**: HS256 JWT, 15 min, `Authorization: Bearer`. Stateless.
-- **Refresh token**: 32 random bytes, 30 days, stored **hashed** in `refresh_tokens`, rotated on
-  every use. Replaying a used token revokes every session for that user — deliberate, do not "fix" it.
-- The browser receives the refresh token only as an `httpOnly`, `SameSite=Strict` cookie scoped to
-  `/api/auth`. The SPA keeps the access token in memory, so no token touches `localStorage`.
-- Passwords: `scrypt`, `scrypt$<salt>$<hash>` in one column. Do not add bcrypt.
-- Roles: `household` | `admin`. **Registration always creates `household`.** Never accept `role`
-  from a request body.
-- Login/registration are rate limited in memory (10 attempts per 15 min per IP+email).
-
-`/api/admin/*` is gated by `authenticate` + `requireAdmin`. Keep that ordering.
+Session trade-off to know about: the console keeps its Supabase session in localStorage so a page
+reload stays signed in. Softer than an httpOnly cookie, fine for this data set, but keep
+third-party scripts out of `admin/index.html`.
 
 ## Data model
 
-**SQLite** (`server/src/db.ts`, `CREATE TABLE IF NOT EXISTS`, no migration runner yet):
-`users`, `refresh_tokens`, `recycling_centres`, `item_categories`.
+All tables live in the Supabase project (`ywyxdmsroaqmaqyoovgb`); `supabase/schema.sql` in this
+repo is the full, idempotent definition — re-running it repairs grants and fills missing seed rows.
 
-`disposal_method` is `recycle | compost | general | special` and drives the advice the app will
-show. `accepted_materials` is a JSON string in SQLite, an array over the API.
+| Table | Columns | RLS |
+| --- | --- | --- |
+| `profiles` | `id`, `full_name`, `household_size`, `is_admin`, `created_at` | read own or admin; update own `full_name`/`household_size` only |
+| `recycling_centers` | `id`, `name`, `address`, `latitude`, `longitude`, `operating_hours`, `accepted_materials` (text[]), `notes`, `is_verified`, `created_at`, `updated_at` (plus legacy `center_type`, `is_active`) | public read; admin write |
+| `item_categories` | `id`, `name`, `disposal_method` (recycle/compost/general/special), `description`, `sort_order`, `created_at`, `updated_at` | public read; admin write |
+| `pantry_items` | `id`, `user_id`, `item_name`, `category`, `expiry_date`, `quantity`, `image_url`, `status`, `created_at`, `updated_at` | owner only (`auth.uid() = user_id`) |
 
-**Supabase** (columns confirmed against the live project):
+Things that will bite if forgotten:
 
-| Table | Columns |
-| --- | --- |
-| `profiles` | `id`, `full_name`, `household_size`, `is_admin`, `created_at` |
-| `pantry_items` | `id`, `user_id`, `item_name`, `expiry_date`, `category`, `quantity`, `image_url`, `status` |
-| `recycling_centers` | `id`, `name`, `address`, `latitude`, `longitude`, `accepted_materials`, `created_at` |
-
-Two differences from the SQLite side that will bite later:
-
-- **There is no category table in Supabase.** `pantry_items.category` is free text, while the admin
-  console manages a `item_categories` table with a `disposal_method`. If the app is to show
-  disposal advice per item, either add a categories table to Supabase or map the text to a fixed
-  enum in the client. Decide before building the suggestion screen.
-- `recycling_centers` has no `is_verified`, `opening_hours` or `notes` column, so the admin
-  console's verification workflow cannot move over as-is.
-- **Only 2 of the 4 seeded centres are in Supabase.** `server/src/seed-data.ts` seeds four into
-  SQLite; Supabase holds Tzu-Chi (Jalan Pedada) and Jalan Pahlawan, with different names. The map
-  will show two pins until someone inserts the other two, and "Verified" cannot be recorded there
-  at all because the column does not exist.
-
-`supabase/schema.sql` in this repo sets up `profiles` (table, signup trigger, RLS, column grants).
-Re-running it is safe and only fills in what is missing.
+- **`pantry_items.category` is free text** joined to `item_categories.name` — names are the join
+  key, so the admin console must keep them unique (a case-insensitive unique index enforces this).
+  Decide per-item disposal advice by looking the name up in `item_categories`.
+- Category renames break the join for old pantry items. Prefer adding a new category over renaming.
+- `updated_at` on the directory tables is maintained by trigger, not by clients.
 
 ## Seeded data is unverified
 
-The Tzu-Chi and Jalan Pahlawan entries come from the project brief. **All coordinates are
-approximate town-level positions.** The other two centres are placeholders. Before anything routes
-a real user, an administrator must correct them and tick "Verified".
+The four centres seeded by `schema.sql` come from the project brief and public listings.
+**All coordinates are approximate town-level positions.** Before anything routes a real user, an
+administrator must correct them in the console and tick "Verified".
 
 ## Conventions
 
-- TypeScript strict everywhere. Server is ESM (`"type": "module"`), so relative imports need `.js`.
-- No ORM. `better-sqlite3` prepared statements, written inline in the route file that owns them.
-- Validation with zod at every trust boundary; return `{ error: string }` with 4xx.
-- API responses are camelCase; database columns are snake_case; serializers convert.
+- Admin console: TypeScript strict, Vite. Data access lives in `admin/src/api.ts` — components call
+  those helpers and never `supabase` directly.
+- API responses are camelCase in the client; database columns are snake_case; the mappers in
+  `api.ts` convert.
 - Admin UI: hand-written CSS in `admin/src/styles.css`, no UI library, no Tailwind. Reuse
   `.card`, `.btn`, `.badge`, `.field` rather than inventing new styles.
 - Flutter: Material 3, seed colour `#1F7A52`, shared chrome in
@@ -199,11 +175,6 @@ a real user, an administrator must correct them and tick "Verified".
 
 ## Gotchas
 
-- `npm run dev -w server` runs with `cwd=server`, so `env.ts` loads `.env` from **both** `server/`
-  and the repo root. Keep that when adding env files.
-- `DATABASE_PATH` is resolved against the repo root, not the cwd.
-- Changing `JWT_SECRET` invalidates every session — expected, but surprising in dev.
-- SQLite on Windows locks the file; stop the API before deleting `server/data/app.db`.
 - `flutter_mobile_app/` has no `android/` or `ios/` folders until `flutter create` is run. Run it
   once and commit them — native plugins need the platform config shared, not regenerated per machine.
 - **Emulator boots with no internet** (`ping 8.8.8.8` → 100% loss, no default route). The API 37
@@ -217,11 +188,10 @@ a real user, an administrator must correct them and tick "Verified".
 
 ## Next modules: where they plug in
 
-- Pantry items: the table already exists (`pantry_items`). Use the real columns — `user_id`,
-  `item_name`, `expiry_date`, `category`, `quantity`, `image_url`, `status` — and confirm RLS is
-  on with `user_id = auth.uid()` before shipping, since that policy is what stops one household
-  reading another's groceries.
-- Recycling centres for the app: read `recycling_centers` from Supabase. The admin console writes
-  to SQLite, so either point it at Supabase or the app will show stale data.
-- Offline cache: sqflite mirror of `pantry_items`, not of the centres (centres should stay fresh).
-- Notifications: `flutter_local_notifications` + a scheduled local check; no push server yet.
+- Pantry items: `pantry_items` exists with RLS — one household can never read another's groceries.
+  Images go to a `pantry-images` storage bucket (create it in Supabase Studio, public read).
+- Recycling centres for the app: read `recycling_centers` from Supabase (public read, no login
+  needed). Admin edits propagate over Realtime.
+- Offline cache: sqflite mirror of `pantry_items` only, not the directory — centres should stay
+  fresh from the network.
+- Notifications: `flutter_local_notifications` + a scheduled local check; no push server needed.

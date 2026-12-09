@@ -1,5 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { api, type Category, type DisposalMethod } from '../api';
+import {
+  createCategory,
+  deleteCategory,
+  listCategories,
+  updateCategory,
+  type Category,
+  type DisposalMethod,
+} from '../api';
 import { Field, Modal } from '../components/Modal';
 
 const METHODS: DisposalMethod[] = ['recycle', 'compost', 'general', 'special'];
@@ -35,8 +42,7 @@ export default function Categories() {
 
   async function load() {
     try {
-      const { categories: rows } = await api<{ categories: Category[] }>('/api/admin/categories');
-      setCategories(rows);
+      setCategories(await listCategories());
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load categories');
@@ -78,12 +84,9 @@ export default function Categories() {
     setBusy(true);
     try {
       if (editing === 'new') {
-        await api('/api/admin/categories', { method: 'POST', body: JSON.stringify(payload) });
+        await createCategory(payload);
       } else if (editing) {
-        await api(`/api/admin/categories/${editing.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify(payload),
-        });
+        await updateCategory(editing.id, payload);
       }
       setEditing(null);
       await load();
@@ -97,7 +100,7 @@ export default function Categories() {
   async function remove(category: Category) {
     if (!window.confirm(`Delete "${category.name}"? Existing pantry items keep their saved method.`)) return;
     try {
-      await api(`/api/admin/categories/${category.id}`, { method: 'DELETE' });
+      await deleteCategory(category.id);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not delete category');
