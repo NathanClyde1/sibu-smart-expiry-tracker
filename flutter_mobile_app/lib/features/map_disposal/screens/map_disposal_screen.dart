@@ -1,15 +1,474 @@
 import 'package:flutter/material.dart';
 
+import 'package:flutter_map/flutter_map.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
+
 import '../../../core/widgets/surface_card.dart';
 
-/// Owner: Map & disposal developer (`feature/map-disposal-*`).
-///
-/// TODO(map): read `recycling_centers` (name, address, latitude, longitude,
-/// accepted_materials) from Supabase, plot the verified Sibu drop-offs, and
-/// launch the device maps app from a "Navigate" button. Replace the
-/// placeholder panel below; keep the class name and const constructor.
-class MapDisposalScreen extends StatelessWidget {
+class RecyclingCenter {
+  final String name;
+  final String address;
+  final LatLng location;
+  final List<String> acceptedMaterials;
+  final String? operatingHours;
+
+  const RecyclingCenter({
+    required this.name,
+    required this.address,
+    required this.location,
+    this.acceptedMaterials = const [],
+    this.operatingHours,
+  });
+}
+
+class CompostingShop {
+  final String? id;
+  final String name;
+  final String? address;
+  final double? latitude;
+  final double? longitude;
+  final String shopType;
+  final String? operatingHours;
+  final bool isVerified;
+
+  const CompostingShop({
+    required this.id,
+    required this.name,
+    required this.address,
+    required this.latitude,
+    required this.longitude,
+    required this.shopType,
+    required this.operatingHours,
+    required this.isVerified,
+  });
+
+  LatLng? get location {
+    final lat = latitude;
+    final lon = longitude;
+    if (lat == null || lon == null) return null;
+    return LatLng(lat, lon);
+  }
+}
+
+class MapDisposalScreen extends StatefulWidget {
   const MapDisposalScreen({super.key});
+
+  @override
+  State<MapDisposalScreen> createState() => _MapDisposalScreenState();
+}
+
+class _MapDisposalScreenState extends State<MapDisposalScreen> {
+  // Keep this list available for local fallback data if it is added later.
+  static const List<RecyclingCenter> _fallbackCenters = [];
+
+  final MapController _mapController = MapController();
+  late Future<List<RecyclingCenter>> _centersFuture;
+  late Future<List<CompostingShop>> _shopsFuture;
+  LatLng? _userLocation;
+  bool _mapReady = false;
+  String? _shopFilter;
+
+  @override
+  void initState() {
+    super.initState();
+    _centersFuture = _fetchRecyclingCenters();
+    _shopsFuture = _fetchCompostingShops();
+    _locateUser(moveMap: true, showErrors: false);
+  }
+
+  @override
+  void dispose() {
+    _mapController.dispose();
+    super.dispose();
+  }
+
+  // Fetch recycling centers dynamically from Supabase
+  Future<List<RecyclingCenter>> _fetchRecyclingCenters() async {
+    try {
+      final response = await Supabase.instance.client
+          .from('recycling_centers')
+          .select('name, address, latitude, longitude, accepted_materials, operating_hours')
+          .eq('is_verified', true)
+          .order('name');
+
+      return response.map<RecyclingCenter?>((data) {
+        final latitude = data['latitude'];
+        final longitude = data['longitude'];
+        if (latitude is! num || longitude is! num) return null;
+
+        return RecyclingCenter(
+          name: data['name'] as String? ?? 'Recycling Center',
+          address: data['address'] as String? ?? 'Sibu, Sarawak',
+          location: LatLng(
+            latitude.toDouble(),
+            longitude.toDouble(),
+          ),
+          acceptedMaterials: (data['accepted_materials'] as List<dynamic>? ?? [])
+              .whereType<String>()
+              .toList(),
+          operatingHours: data['operating_hours'] as String? ?? '',
+        );
+      }).whereType<RecyclingCenter>().toList();
+    } catch (e) {
+      // Surface the query error when no fallback data is available.
+      if (_fallbackCenters.isEmpty) rethrow;
+      return _fallbackCenters;
+    }
+  }
+
+  Future<List<CompostingShop>> _fetchCompostingShops() async {
+    // Expected backend columns: id, name, address, latitude, longitude,
+    // shop_type (Hardware or Nursery), operating_hours, and is_verified.
+    final rows = await Supabase.instance.client
+        .from('composting_shops')
+        .select('id, name, address, latitude, longitude, shop_type, operating_hours, is_verified')
+        .eq('is_verified', true)
+        .order('name');
+
+    return rows.map((row) {
+      final latitude = row['latitude'];
+      final longitude = row['longitude'];
+      return CompostingShop(
+        id: row['id']?.toString(),
+        name: row['name'] as String? ?? 'Composting shop',
+        address: row['address'] as String?,
+        latitude: latitude is num ? latitude.toDouble() : null,
+        longitude: longitude is num ? longitude.toDouble() : null,
+        shopType: row['shop_type'] as String? ?? '',
+        operatingHours: row['operating_hours'] as String?,
+        isVerified: row['is_verified'] as bool? ?? false,
+      );
+    }).toList();
+  }
+
+  // Get the device's GPS position
+  Future<void> _locateUser({bool moveMap = false, bool showErrors = true}) async {
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        throw 'Turn on location services.';
+      }
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        throw 'Location permission was not granted.';
+      }
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 15),
+        ),
+      );
+      if (!mounted) return;
+      final location = LatLng(position.latitude, position.longitude);
+      setState(() => _userLocation = location);
+      if (moveMap && _mapReady) _mapController.move(location, 14);
+    } catch (e) {
+      // Stay quiet on first load; report only when the user taps the button
+      if (moveMap && showErrors) {
+        _showMessage('Could not get your location: $e');
+      }
+    }
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  Future<void> _openExternal(Uri uri) async {
+    try {
+      if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+        _showMessage('Could not open maps.');
+      }
+    } catch (e) {
+      _showMessage('Failed to open maps: $e');
+    }
+  }
+
+  // Launch external map application for navigation
+  Future<void> _launchNavigation(double lat, double lng) {
+    return _openExternal(Uri.parse(
+      'https://www.google.com/maps/dir/?api=1&destination=$lat,$lng&travelmode=driving',
+    ));
+  }
+
+  double? _distanceTo(RecyclingCenter center) {
+    final user = _userLocation;
+    if (user == null) return null;
+    return Geolocator.distanceBetween(
+      user.latitude,
+      user.longitude,
+      center.location.latitude,
+      center.location.longitude,
+    );
+  }
+
+  String _distanceLabel(RecyclingCenter center) {
+    final metres = _distanceTo(center);
+    if (metres == null) return center.address;
+    return '${(metres / 1000).toStringAsFixed(1)} km away (straight line) · ${center.address}';
+  }
+
+  void _showCenterDetails(RecyclingCenter center) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(20),
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.75,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                center.name,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                _distanceLabel(center),
+                style: const TextStyle(color: Colors.grey),
+              ),
+              if (center.operatingHours?.trim().isNotEmpty == true) ...[
+                const SizedBox(height: 8),
+                Text('Operating hours: ${center.operatingHours}'),
+              ],
+              const SizedBox(height: 8),
+              SelectableText(
+                'GPS Coordinates:\n'
+                'Latitude: ${center.location.latitude}\n'
+                'Longitude: ${center.location.longitude}',
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: Colors.blueGrey,
+                ),
+              ),
+              if (center.acceptedMaterials.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                const Text(
+                  'Accepted materials',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: center.acceptedMaterials
+                      .map((material) => Chip(label: Text(material)))
+                      .toList(),
+                ),
+              ],
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF1F7A52),
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () {
+                    Navigator.pop(sheetContext);
+                    _launchNavigation(
+                      center.location.latitude,
+                      center.location.longitude,
+                    );
+                  },
+                  icon: const Icon(Icons.navigation),
+                  label: const Text('Navigate'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showShopDetails(CompostingShop shop) {
+    final location = shop.location;
+    if (location == null) return;
+    final operatingHours = shop.operatingHours?.trim();
+    final operatingHoursLabel = operatingHours == null || operatingHours.isEmpty
+        ? 'Not available'
+        : operatingHours;
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(20),
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.75,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                shop.name,
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              Text(shop.shopType),
+              const SizedBox(height: 8),
+              Text(
+                shop.address?.trim().isNotEmpty == true
+                    ? shop.address!
+                    : 'Address not available',
+              ),
+              const SizedBox(height: 8),
+              Text('Operating hours: $operatingHoursLabel'),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF1F7A52),
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () {
+                    Navigator.pop(sheetContext);
+                    _launchNavigation(location.latitude, location.longitude);
+                  },
+                  icon: const Icon(Icons.navigation),
+                  label: const Text('Navigate'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMap(List<RecyclingCenter> centers, List<CompostingShop> shops) {
+    final visibleShops = _shopFilter == null
+        ? shops
+        : shops.where((shop) => shop.shopType == _shopFilter).toList();
+    return SizedBox(
+      height: 320,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: Stack(
+          children: [
+            FlutterMap(
+              mapController: _mapController,
+              options: MapOptions(
+                initialCenter: LatLng(2.3023, 111.8347), // Sibu Center
+                initialZoom: 12.5,
+                onMapReady: () {
+                  _mapReady = true;
+                  final location = _userLocation;
+                  if (location != null) _mapController.move(location, 14);
+                },
+              ),
+              children: [
+                TileLayer(
+                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                  userAgentPackageName: 'com.example.smart_expiry_guide',
+                  errorTileCallback: (tile, error, stackTrace) {
+                    debugPrint(
+                      'OpenStreetMap tile failed '
+                      '(z=${tile.coordinates.z}, '
+                      'x=${tile.coordinates.x}, y=${tile.coordinates.y}): '
+                      '$error',
+                    );
+                    if (stackTrace != null) debugPrintStack(stackTrace: stackTrace);
+                  },
+                ),
+                MarkerLayer(
+                  markers: [
+                    ...centers.map((center) {
+                      return Marker(
+                        point: center.location,
+                        width: 40,
+                        height: 40,
+                        // Keep the tip of the pin on the exact coordinate
+                        alignment: Alignment.bottomCenter,
+                        child: GestureDetector(
+                          // Show bottom sheet details when tapping a marker
+                          onTap: () => _showCenterDetails(center),
+                          child: const Icon(
+                            Icons.location_on,
+                            color: Colors.red,
+                            size: 40,
+                          ),
+                        ),
+                      );
+                    }),
+                    ...visibleShops.where((shop) => shop.location != null).map((shop) {
+                      final location = shop.location!;
+                      final isHardware = shop.shopType == 'Hardware';
+                      return Marker(
+                        point: location,
+                        width: 42,
+                        height: 48,
+                        alignment: Alignment.center,
+                        child: GestureDetector(
+                          onTap: () => _showShopDetails(shop),
+                          child: Tooltip(
+                            message: '${shop.name} · ${shop.shopType}',
+                            child: Icon(
+                              isHardware ? Icons.hardware : Icons.local_florist,
+                              color: isHardware ? Colors.deepOrange : Colors.purple,
+                              size: 34,
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+                    if (_userLocation != null)
+                      Marker(
+                        point: _userLocation!,
+                        width: 24,
+                        height: 24,
+                        child: const Icon(
+                          Icons.my_location,
+                          color: Colors.blue,
+                          size: 24,
+                        ),
+                      ),
+                  ],
+                ),
+                const RichAttributionWidget(
+                  alignment: AttributionAlignment.bottomLeft,
+                  attributions: [
+                    TextSourceAttribution('OpenStreetMap contributors'),
+                  ],
+                ),
+              ],
+            ),
+            Positioned(
+              right: 8,
+              bottom: 8,
+              child: FloatingActionButton.small(
+                heroTag: 'map_my_location',
+                tooltip: 'My location',
+                onPressed: () => _locateUser(moveMap: true),
+                child: const Icon(Icons.gps_fixed),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -20,59 +479,818 @@ class MapDisposalScreen extends StatelessWidget {
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-        children: [
-          // Reserve the space the real map will occupy so the layout is
-          // already agreed before the map package is added.
-          AspectRatio(
-            aspectRatio: 4 / 3,
-            child: SurfaceCard(
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
+      body: FutureBuilder<List<RecyclingCenter>>(
+        future: _centersFuture,
+        builder: (context, snapshot) {
+          // Show a loading spinner while fetching data from Supabase
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(
+              child: CircularProgressIndicator(color: Color(0xFF1F7A52)),
+            );
+          }
+
+          final centers = [...?snapshot.data];
+          if (_userLocation != null) {
+            centers.sort((a, b) => _distanceTo(a)!.compareTo(_distanceTo(b)!));
+          }
+
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+            children: [
+              FutureBuilder<List<CompostingShop>>(
+                future: _shopsFuture,
+                builder: (context, shopSnapshot) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Icon(Icons.map_outlined, size: 40, color: Color(0xFF1F7A52)),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Map placeholder',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+                    if (shopSnapshot.connectionState == ConnectionState.waiting)
+                      const LinearProgressIndicator(color: Color(0xFF1F7A52)),
+                    _buildMap(centers, shopSnapshot.data ?? const <CompostingShop>[]),
+                    if (shopSnapshot.hasError)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Composting shops could not be loaded. Please try again later.',
+                              style: TextStyle(color: Colors.redAccent),
+                            ),
+                            TextButton(
+                              onPressed: () => setState(() {
+                                _shopsFuture = _fetchCompostingShops();
+                              }),
+                              child: const Text('Retry shop loading'),
+                            ),
+                          ],
+                        ),
+                      )
+                    else if (shopSnapshot.connectionState == ConnectionState.done &&
+                        (shopSnapshot.data?.isEmpty ?? true))
+                      const Padding(
+                        padding: EdgeInsets.only(top: 8),
+                        child: Text('No verified composting shops are listed yet.'),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              if (snapshot.hasError) ...[
+                Text('Could not load verified recycling centres: ${snapshot.error}'),
+                TextButton(
+                  onPressed: () => setState(() {
+                    _centersFuture = _fetchRecyclingCenters();
+                  }),
+                  child: const Text('Try again'),
+                ),
+              ] else if (centers.isEmpty)
+                const Text('No verified recycling centres found yet.')
+              else
+                SurfaceCard(
+                  child: Column(
+                    children: centers.map((center) {
+                      return ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.recycling, color: Color(0xFF1F7A52)),
+                        title: Text(center.name),
+                        subtitle: Text(_distanceLabel(center)),
+                        onTap: () => _showCenterDetails(center),
+                      );
+                    }).toList(),
+                  ),
+                ),
+              const SizedBox(height: 16),
+              SurfaceCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Composting supplies nearby',
+                      style: TextStyle(fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 6),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 24),
+                    const Text(
+                      'Browse verified hardware shops and nurseries listed in the directory.',
+                      style: TextStyle(fontSize: 13, height: 1.4, color: Color(0xFF5D6F66)),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: () => setState(() => _shopFilter = null),
+                          icon: const Icon(Icons.map_outlined),
+                          label: const Text('All mapped shops'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: () => setState(() => _shopFilter = 'Hardware'),
+                          icon: const Icon(Icons.hardware_outlined),
+                          label: const Text('Hardware shops'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: () => setState(() => _shopFilter = 'Nursery'),
+                          icon: const Icon(Icons.local_florist_outlined),
+                          label: const Text('Nurseries'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              // Upgraded: Interactive Home Composting Guide Card
+              SurfaceCard(
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.eco_outlined, color: Color(0xFF1F7A52)),
+                  title: const Text(
+                    'Interactive Composting Guide',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF1A365D),
+                    ),
+                  ),
+                  subtitle: const Padding(
+                    padding: EdgeInsets.only(top: 4.0),
+                    child: Text(
+                      'Tap to learn how to manage Sibu organic waste at home.',
+                      style: TextStyle(fontSize: 12, color: Color(0xFF5D6F66)),
+                    ),
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const CompostingGuideScreen(),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// A short, visual guide to starting and caring for a home compost bin.
+class CompostingGuideScreen extends StatefulWidget {
+  const CompostingGuideScreen({super.key});
+
+  @override
+  State<CompostingGuideScreen> createState() => _CompostingGuideScreenState();
+}
+
+class _CompostingGuideScreenState extends State<CompostingGuideScreen> {
+  static const _steps = [
+    (
+      title: 'Prepare a Compost Bin',
+      description:
+          'Choose a bin with air holes and drainage. Place it somewhere '
+          'sheltered and easy to reach.',
+      icon: Icons.inventory_2_outlined,
+      color: Color(0xFF4F7C55),
+    ),
+    (
+      title: 'Add Brown and Green Materials',
+      description:
+          'Layer dry browns with fresh greens. Cover each new layer of food scraps with browns.',
+      icon: Icons.layers_outlined,
+      color: Color(0xFF9A6B3F),
+    ),
+    (
+      title: 'Maintain Proper Moisture',
+      description:
+          'Keep the contents as damp as a wrung-out sponge. Add a little '
+          'water if dry, or browns if soggy.',
+      icon: Icons.water_drop_outlined,
+      color: Color(0xFF4C8A9B),
+    ),
+    (
+      title: 'Turn the Compost Regularly',
+      description:
+          'Mix the materials about once a week to let air in and help '
+          'everything break down evenly.',
+      icon: Icons.sync,
+      color: Color(0xFF6E8B42),
+    ),
+  ];
+
+  static const _quiz = [
+    ('Banana peel', true),
+    ('Dry leaves', false),
+    ('Vegetable scraps', true),
+    ('Shredded paper', false),
+  ];
+
+  static const _forest = Color(0xFF1F6B45);
+  static const _sage = Color(0xFFEAF3E9);
+  static const _cream = Color(0xFFF8F6EF);
+  static const _ink = Color(0xFF24352A);
+
+  final PageController _controller = PageController();
+  final Map<int, bool> _answers = {};
+  int _page = 0;
+
+  int get _section => _page == 0 ? 1 : (_page == 1 ? 2 : (_page <= 5 ? 3 : 4));
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _goTo(int page) {
+    _controller.animateToPage(
+      page,
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeInOut,
+    );
+  }
+
+  Widget _sectionHeading(String eyebrow, String title, String subtitle) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            eyebrow.toUpperCase(),
+            style: const TextStyle(
+              color: _forest,
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.1,
+            ),
+          ),
+          const SizedBox(height: 7),
+          Text(
+            title,
+            style: const TextStyle(
+              color: _ink,
+              fontSize: 25,
+              height: 1.15,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            subtitle,
+            style: const TextStyle(color: Color(0xFF5C6B60), height: 1.45),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _card({required Widget child, Color color = Colors.white}) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      color: color,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: const BorderSide(color: Color(0xFFE3E9E1)),
+      ),
+      child: child,
+    );
+  }
+
+  Widget _buildIntroduction() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(22, 22, 22, 28),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _sectionHeading(
+            'Home composting · Section 1 of 4',
+            'Turn scraps into something good.',
+            'A simple way to return food and garden scraps to the soil at home.',
+          ),
+          Container(
+            height: 205,
+            decoration: BoxDecoration(
+              color: _sage,
+              borderRadius: BorderRadius.circular(28),
+            ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Positioned(
+                  left: 35,
+                  top: 28,
+                  child: Icon(Icons.eco, size: 44, color: Colors.green.shade700),
+                ),
+                Positioned(
+                  right: 36,
+                  top: 38,
+                  child: Icon(Icons.grass, size: 42, color: Colors.green.shade600),
+                ),
+                Positioned(
+                  left: 58,
+                  bottom: 26,
+                  child: Icon(Icons.spa, size: 38, color: Colors.green.shade800),
+                ),
+                Container(
+                  width: 118,
+                  height: 118,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.85),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.eco, size: 76, color: _forest),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          _card(
+            color: _cream,
+            child: const Padding(
+              padding: EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'What is home composting?',
+                    style: TextStyle(
+                      fontSize: 17,
+                      color: _ink,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    'It is the natural process of turning everyday food scraps '
+                    'and garden materials into a dark, soil-like compost.',
+                    style: TextStyle(height: 1.5, color: Color(0xFF536257)),
+                  ),
+                  SizedBox(height: 14),
+                  Text(
+                    'Why compost at home?',
+                    style: TextStyle(
+                      fontSize: 16,
+                      color: _ink,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  SizedBox(height: 6),
+                  Text(
+                    'You can reduce household food waste, make a useful soil '
+                    'improver, and give plants a healthy start.',
+                    style: TextStyle(height: 1.5, color: Color(0xFF536257)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          FilledButton.icon(
+            onPressed: () => _goTo(1),
+            icon: const Icon(Icons.play_arrow_rounded),
+            label: const Text('Start Guide'),
+            style: FilledButton.styleFrom(
+              backgroundColor: _forest,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _materialCard({
+    required String title,
+    required String nutrient,
+    required IconData icon,
+    required Color color,
+    required List<String> items,
+  }) {
+    return _card(
+      color: color.withValues(alpha: 0.10),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  backgroundColor: color.withValues(alpha: 0.16),
+                  foregroundColor: color,
+                  child: Icon(icon),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          color: _ink,
+                        ),
+                      ),
+                      Text(
+                        nutrient,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: color,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            for (final item in items)
+              Padding(
+                padding: const EdgeInsets.only(top: 7),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.check_circle, size: 18, color: color),
+                    const SizedBox(width: 9),
+                    Expanded(
                       child: Text(
-                        'Verified Sibu drop-off points will appear here.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 13, color: Color(0xFF5D6F66)),
+                        item,
+                        style: const TextStyle(color: _ink, height: 1.3),
                       ),
                     ),
                   ],
                 ),
               ),
-            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMaterials() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(22, 22, 22, 28),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _sectionHeading(
+            'Section 2 of 4',
+            'Choose your materials.',
+            'A healthy mix of greens and browns gives compost the balance it needs.',
           ),
-          const SizedBox(height: 16),
-          const SurfaceCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'How disposal works here',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-                ),
-                SizedBox(height: 8),
-                Text(
-                  'Sibu has no public compost bins, so food scraps go to a home compost. '
-                  'Everything else is routed to the nearest centre that accepts it.',
-                  style: TextStyle(fontSize: 13, height: 1.5, color: Color(0xFF5D6F66)),
-                ),
-              ],
+          _materialCard(
+            title: 'Green materials',
+            nutrient: 'NITROGEN · FRESH AND MOIST',
+            icon: Icons.eco,
+            color: const Color(0xFF398453),
+            items: const [
+              'Fruit and vegetable scraps',
+              'Coffee grounds',
+              'Fresh grass clippings',
+            ],
+          ),
+          _materialCard(
+            title: 'Brown materials',
+            nutrient: 'CARBON · DRY AND CRUMBLY',
+            icon: Icons.park_outlined,
+            color: const Color(0xFF9A6B3F),
+            items: const [
+              'Dry leaves',
+              'Cardboard',
+              'Small twigs',
+              'Shredded paper',
+            ],
+          ),
+          _card(
+            color: const Color(0xFFFFF4E9),
+            child: const Padding(
+              padding: EdgeInsets.all(18),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.do_not_disturb_alt, color: Color(0xFFB45A3C)),
+                  SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Leave these out',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: _ink,
+                          ),
+                        ),
+                        SizedBox(height: 6),
+                        Text(
+                          'Meat, dairy products and oily food can attract pests '
+                          'and create unpleasant smells.',
+                          style: TextStyle(height: 1.45, color: Color(0xFF5C514A)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildStepPage(int index) {
+    final step = _steps[index];
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(22, 22, 22, 28),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _sectionHeading(
+            'Section 3 of 4 · Step ' + (index + 1).toString() + ' of 4',
+            step.title,
+            'Build a simple routine, one small action at a time.',
+          ),
+          Container(
+            height: 190,
+            decoration: BoxDecoration(
+              color: step.color.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(24),
+            ),
+            child: Icon(step.icon, size: 88, color: step.color),
+          ),
+          const SizedBox(height: 18),
+          _card(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Text(
+                step.description,
+                style: const TextStyle(fontSize: 16, height: 1.55, color: _ink),
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              for (var i = 0; i < _steps.length; i++) ...[
+                Expanded(
+                  child: Container(
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: i <= index ? _forest : const Color(0xFFE0E7DE),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                ),
+                if (i != _steps.length - 1) const SizedBox(width: 6),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tipTile({
+    required IconData icon,
+    required Color color,
+    required String title,
+    required String detail,
+  }) {
+    return _card(
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          leading: CircleAvatar(
+            backgroundColor: color.withValues(alpha: 0.12),
+            foregroundColor: color,
+            child: Icon(icon),
+          ),
+          title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, color: _ink)),
+          childrenPadding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+          expandedCrossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(detail, style: const TextStyle(height: 1.5, color: Color(0xFF536257))),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTips() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(22, 22, 22, 28),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _sectionHeading(
+            'Section 4 of 4',
+            'Keep it healthy.',
+            'Small adjustments help your compost break down well and smell earthy.',
+          ),
+          _tipTile(
+            icon: Icons.tune,
+            color: const Color(0xFF4F7C55),
+            title: 'Everyday care',
+            detail:
+                'Keep a mix of greens and browns, cover fresh food scraps with '
+                'dry browns, and keep the pile damp like a wrung-out sponge. '
+                'Turn it about once a week for airflow.',
+          ),
+          _tipTile(
+            icon: Icons.check_circle_outline,
+            color: const Color(0xFF6E8B42),
+            title: 'How to tell it is ready',
+            detail:
+                'Finished compost is dark, crumbly, cool, and smells earthy. '
+                'You should not be able to recognize most of the original '
+                'ingredients. Depending on conditions, it can take a few months.',
+          ),
+          _tipTile(
+            icon: Icons.build_outlined,
+            color: const Color(0xFF9A6B3F),
+            title: 'Common problems and quick fixes',
+            detail:
+                'Bad smell or a soggy pile: mix in dry leaves or shredded '
+                'cardboard and turn it. A dry pile that is not breaking down: '
+                'add a little water and some fresh greens. Pests: bury food '
+                'scraps and avoid meat, dairy, and oily food.',
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Quick check',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: _ink),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Is each item a green or a brown?',
+            style: TextStyle(color: Color(0xFF5C6B60)),
+          ),
+          const SizedBox(height: 10),
+          for (var i = 0; i < _quiz.length; i++)
+            _card(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _quiz[i].$1,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: _ink,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final isGreen in [true, false])
+                          ChoiceChip(
+                            label: Text(isGreen ? 'Green' : 'Brown'),
+                            selected: _answers[i] == isGreen,
+                            selectedColor: _sage,
+                            onSelected: (_) => setState(() => _answers[i] = isGreen),
+                          ),
+                      ],
+                    ),
+                    if (_answers.containsKey(i)) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        _answers[i] == _quiz[i].$2 ? 'That’s right!' : 'Not quite — try again.',
+                        style: TextStyle(
+                          color: _answers[i] == _quiz[i].$2 ? _forest : const Color(0xFFAA563D),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = [
+      _buildIntroduction(),
+      _buildMaterials(),
+      for (var i = 0; i < _steps.length; i++) _buildStepPage(i),
+      _buildTips(),
+    ];
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFFCFDFB),
+      appBar: AppBar(
+        title: const Text('Home composting'),
+        backgroundColor: const Color(0xFFFCFDFB),
+        surfaceTintColor: Colors.transparent,
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 10, 22, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: LinearProgressIndicator(
+                        value: _section / 4,
+                        minHeight: 5,
+                        backgroundColor: const Color(0xFFE6ECE4),
+                        color: _forest,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Text(
+                    'Section ' + _section.toString() + ' of 4',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: _forest,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: PageView(
+                controller: _controller,
+                onPageChanged: (page) => setState(() => _page = page),
+                children: pages,
+              ),
+            ),
+            if (_page != 0)
+              SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => _goTo(_page - 1),
+                          icon: const Icon(Icons.arrow_back),
+                          label: const Text('Previous'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: _forest,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            side: const BorderSide(color: Color(0xFFB8CDBA)),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: _page == pages.length - 1
+                              ? () => Navigator.pop(context)
+                              : () => _goTo(_page + 1),
+                          icon: Icon(
+                            _page == pages.length - 1
+                                ? Icons.check
+                                : Icons.arrow_forward,
+                          ),
+                          label: Text(
+                            _page == pages.length - 1
+                                ? 'Finish'
+                                : (_page >= 2 && _page < 5
+                                    ? 'Next step'
+                                    : 'Next'),
+                          ),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: _forest,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
