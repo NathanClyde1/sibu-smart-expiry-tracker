@@ -448,7 +448,24 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (_) => const ManualEntrySheet(),
+      builder: (_) => ManualEntrySheet(
+        onSave: (draft) async {
+          try {
+            final repository =
+                widget.supabaseRepository ?? PantryRepository.supabase();
+            await repository.addItem(draft);
+          } catch (e) {
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Could not save item: $e')),
+            );
+            return;
+          }
+          if (!mounted) return;
+          Navigator.of(context).pop();
+          _reloadItems();
+        },
+      ),
     );
   }
 
