@@ -156,6 +156,50 @@ create policy "admin write item categories"
   using (public.is_admin())
   with check (public.is_admin());
 
+-- ---------------------------------------------------------- composting_shops
+-- Hardware shops and nurseries that sell home-composting supplies, shown on
+-- the map screen alongside the recycling centres. Same access pattern as the
+-- other directories: public read (the app filters to verified rows), admin
+-- write. shop_type is constrained to the two values the app filters on.
+
+create table if not exists public.composting_shops (
+  id              uuid primary key default gen_random_uuid(),
+  name            text not null,
+  address         text not null,
+  latitude        double precision not null,
+  longitude       double precision not null,
+  shop_type       text not null check (shop_type in ('Hardware', 'Nursery')),
+  operating_hours text,
+  is_verified     boolean not null default false,
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now()
+);
+
+create unique index if not exists composting_shops_name_ci_key
+  on public.composting_shops (lower(name));
+
+drop trigger if exists composting_shops_touch on public.composting_shops;
+create trigger composting_shops_touch
+  before update on public.composting_shops
+  for each row execute function public.touch_updated_at();
+
+alter table public.composting_shops enable row level security;
+
+drop policy if exists "public read composting shops" on public.composting_shops;
+create policy "public read composting shops"
+  on public.composting_shops
+  for select
+  to anon, authenticated
+  using (true);
+
+drop policy if exists "admin write composting shops" on public.composting_shops;
+create policy "admin write composting shops"
+  on public.composting_shops
+  for all
+  to authenticated
+  using (public.is_admin())
+  with check (public.is_admin());
+
 -- ------------------------------------------------------------- pantry_items
 -- Per-household inventory. This is the table the offline SQLite cache mirrors;
 -- the RLS policy below is what stops one household reading another's groceries.
@@ -211,6 +255,14 @@ begin
       and tablename = 'item_categories'
   ) then
     alter publication supabase_realtime add table public.item_categories;
+  end if;
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'composting_shops'
+  ) then
+    alter publication supabase_realtime add table public.composting_shops;
   end if;
 end $$;
 
