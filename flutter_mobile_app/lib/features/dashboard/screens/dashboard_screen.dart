@@ -22,6 +22,7 @@ class DashboardScreen extends StatelessWidget {
     this.onAddItem,
     this.onOpenAccount,
     this.onOpenAlerts,
+    this.onOpenDisposal,
   });
 
   final PantryRepository? supabaseRepository;
@@ -31,6 +32,7 @@ class DashboardScreen extends StatelessWidget {
   final VoidCallback? onAddItem;
   final VoidCallback? onOpenAccount;
   final VoidCallback? onOpenAlerts;
+  final VoidCallback? onOpenDisposal;
 
   @override
   Widget build(BuildContext context) {
@@ -43,6 +45,7 @@ class DashboardScreen extends StatelessWidget {
       onAddItem: onAddItem,
       onOpenAccount: onOpenAccount,
       onOpenAlerts: onOpenAlerts,
+      onOpenDisposal: onOpenDisposal,
     );
   }
 }

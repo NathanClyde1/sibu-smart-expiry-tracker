@@ -23,15 +23,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    await tester.scrollUntilVisible(
-      find.text('Your items'),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.text('Your items'), findsOneWidget);
+    expect(find.text('Today in Sibu'), findsOneWidget);
+    expect(find.text('Add food'), findsOneWidget);
   });
 
-  testWidgets('dashboard add action opens photo and manual-entry options', (
+  testWidgets('hero add action opens photo and manual-entry options', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -44,7 +40,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Add item'));
+    await tester.tap(find.text('Add food'));
     await tester.pumpAndSettle();
 
     expect(find.text('Take Photo'), findsOneWidget);
@@ -111,4 +107,7 @@ class _FakePantryRepository implements PantryRepository {
 
   @override
   Future<void> addItem(ManualPantryItemDraft draft) async {}
+
+  @override
+  Future<void> deleteItem(String id) async {}
 }
