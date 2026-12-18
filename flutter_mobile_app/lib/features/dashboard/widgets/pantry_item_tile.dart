@@ -41,6 +41,8 @@ class PantryItemTile extends StatelessWidget {
     // Freshness bar: full bar at 14+ days, draining towards red as expiry nears.
     final freshness = daysLeft.clamp(0, 14) / 14.0;
 
+    final illustration = illustrationFor(item.name, item.category);
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -59,10 +61,13 @@ class PantryItemTile extends StatelessWidget {
                   color: const Color(0xFFF0F5F1),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(
-                  _iconForCategory(item.category),
-                  color: statusColor,
-                ),
+                clipBehavior: Clip.antiAlias,
+                child: illustration != null
+                    ? Image.asset(illustration, fit: BoxFit.cover)
+                    : Icon(
+                        _iconForCategory(item.category),
+                        color: statusColor,
+                      ),
               ),
               const SizedBox(width: 13),
               Expanded(
@@ -124,6 +129,47 @@ class PantryItemTile extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  /// Design-export illustration for a food item, or null to fall back to the
+  /// category icon. Matched on the item name first, then its category.
+  static String? illustrationFor(String name, String category) {
+    final n = name.toLowerCase();
+    final c = category.toLowerCase();
+    if (n.contains('milk') ||
+        n.contains('santan') ||
+        n.contains('juice') ||
+        n.contains('drink') ||
+        n.contains('tea') ||
+        n.contains('coffee')) {
+      return 'assets/illustrations/drinks.png';
+    }
+    if (n.contains('laksa') ||
+        n.contains('paste') ||
+        n.contains('sauce') ||
+        n.contains('sambal') ||
+        n.contains('curry') ||
+        n.contains('jam') ||
+        n.contains('honey')) {
+      return 'assets/illustrations/paste_jar.png';
+    }
+    if (n.contains('kangkung') ||
+        n.contains('veg') ||
+        n.contains('spinach') ||
+        n.contains('green') ||
+        n.contains('leaf') ||
+        n.contains('herb') ||
+        n.contains('salad') ||
+        n.contains('apple') ||
+        n.contains('fruit') ||
+        n.contains('banana') ||
+        n.contains('orange') ||
+        c.contains('produce') ||
+        c.contains('fruit') ||
+        c.contains('vegetable')) {
+      return 'assets/illustrations/greens.png';
+    }
+    return null;
   }
 
   IconData _iconForCategory(String category) {
