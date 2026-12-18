@@ -29,6 +29,7 @@ export default function Layout({
             Overview
           </NavLink>
           <NavLink to="/centres">Recycling centres</NavLink>
+          <NavLink to="/shops">Composting shops</NavLink>
           <NavLink to="/categories">Item categories</NavLink>
         </nav>
 
