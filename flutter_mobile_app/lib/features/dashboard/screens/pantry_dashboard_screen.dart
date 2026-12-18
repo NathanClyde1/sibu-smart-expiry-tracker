@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/theme.dart';
 import '../../../core/widgets/surface_card.dart';
@@ -233,7 +232,7 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
       children: [
-        _buildHero(useToday),
+        _buildHero(items),
         const SizedBox(height: 16),
         Row(
           children: [
@@ -279,13 +278,23 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
     );
   }
 
-  Widget _buildHero(List<PantryItem> useToday) {
-    final headline = useToday.isEmpty
-        ? 'All clear for today'
-        : '${useToday.length} ${useToday.length == 1 ? 'item' : 'items'} to use today';
-    final subtitle = useToday.isEmpty
-        ? 'Nothing is about to spoil. Nice one.'
-        : 'Cook ${useToday.first.name} first.';
+  Widget _buildHero(List<PantryItem> items) {
+    final useToday = items.where((item) => item.daysUntilExpiry <= 0).toList();
+    final soon = items
+        .where((item) => item.daysUntilExpiry >= 1 && item.daysUntilExpiry <= 3)
+        .toList();
+
+    final (headline, subtitle) = useToday.isNotEmpty
+        ? (
+            '${useToday.length} ${useToday.length == 1 ? 'item' : 'items'} to use today',
+            'Cook ${useToday.first.name} first.',
+          )
+        : soon.isNotEmpty
+        ? (
+            '${soon.length} ${soon.length == 1 ? 'item' : 'items'} expiring soon',
+            '${soon.first.name} goes first — within ${soon.first.daysUntilExpiry} day${soon.first.daysUntilExpiry == 1 ? '' : 's'}.',
+          )
+        : ('All clear for today', 'Nothing is about to spoil. Nice one.');
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -315,10 +324,11 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
                     const SizedBox(height: 6),
                     Text(
                       headline,
-                      style: GoogleFonts.instrumentSerif(
-                        fontSize: 27,
-                        height: 1.15,
+                      style: const TextStyle(
                         color: Colors.white,
+                        fontSize: 24,
+                        fontWeight: FontWeight.w800,
+                        height: 1.2,
                       ),
                     ),
                     const SizedBox(height: 4),
