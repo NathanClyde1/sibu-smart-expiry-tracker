@@ -13,6 +13,12 @@ abstract interface class PantryRepository {
   factory PantryRepository.supabase() = _SupabasePantryRepository;
 }
 
+/// Items expired for longer than this many days are archived (status set to
+/// 'expired') instead of being shown in the pantry. The rows stay in the
+/// database so the household keeps its history and can still edit or delete
+/// them later.
+const int archiveGraceDays = 3;
+
 class _SupabasePantryRepository implements PantryRepository {
   @override
   Future<List<PantryItem>> fetchItems() async {
@@ -22,13 +28,36 @@ class _SupabasePantryRepository implements PantryRepository {
       throw StateError('A signed-in user is required to load pantry items.');
     }
 
+    try {
+      await _archiveExpiredItems(client, user.id);
+    } catch (_) {
+      // A failed sweep must not block loading the pantry; it retries next time.
+    }
+
     final rows = await client
         .from('pantry_items')
         .select('id, item_name, expiry_date, category, quantity')
         .eq('user_id', user.id)
+        .eq('status', 'active')
         .order('expiry_date');
 
     return rows.map(PantryItem.fromSupabaseRow).toList(growable: false);
+  }
+
+  Future<void> _archiveExpiredItems(SupabaseClient client, String userId) async {
+    final cutoff =
+        DateTime.now().subtract(const Duration(days: archiveGraceDays));
+    final cutoffDate =
+        '${cutoff.year.toString().padLeft(4, '0')}-'
+        '${cutoff.month.toString().padLeft(2, '0')}-'
+        '${cutoff.day.toString().padLeft(2, '0')}';
+
+    await client
+        .from('pantry_items')
+        .update({'status': 'expired'})
+        .eq('user_id', userId)
+        .eq('status', 'active')
+        .lt('expiry_date', cutoffDate);
   }
 
   @override
