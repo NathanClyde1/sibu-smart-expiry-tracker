@@ -53,6 +53,79 @@ class CompostingShop {
   }
 }
 
+/// An item category with its council-advised disposal route, maintained in
+/// the `item_categories` directory (public read, no login needed).
+class DisposalCategory {
+  final String name;
+
+  /// One of: recycle, compost, general, special.
+  final String method;
+  final String? description;
+
+  const DisposalCategory({
+    required this.name,
+    required this.method,
+    this.description,
+  });
+}
+
+String disposalMethodLabel(String method) {
+  switch (method) {
+    case 'recycle':
+      return 'Recycle it';
+    case 'compost':
+      return 'Compost it';
+    case 'special':
+      return 'Special disposal';
+    case 'general':
+    default:
+      return 'General waste';
+  }
+}
+
+IconData disposalMethodIcon(String method) {
+  switch (method) {
+    case 'recycle':
+      return Icons.recycling;
+    case 'compost':
+      return Icons.compost;
+    case 'special':
+      return Icons.warning_amber_rounded;
+    case 'general':
+    default:
+      return Icons.delete_outline_rounded;
+  }
+}
+
+List<String> disposalMethodTips(String method) {
+  switch (method) {
+    case 'recycle':
+      return const [
+        'Rinse and dry the item so it does not spoil the rest of the load.',
+        'Check the accepted materials of the nearest recycling centre on the map above.',
+        'Flatten boxes and cans to save space on the way there.',
+      ];
+    case 'compost':
+      return const [
+        'Fruit and vegetable scraps, coffee grounds and eggshells all compost well.',
+        'Avoid meat, dairy and oily food in a home bin — they attract pests.',
+        'See the composting guide below, or buy supplies from a nearby hardware shop or nursery.',
+      ];
+    case 'special':
+      return const [
+        'Batteries, electronics, chemicals and medicine must not go into household bins.',
+        'Ask the nearest recycling centre whether they accept this item, or check with Sibu council.',
+        'Never pour chemicals into drains or onto the ground.',
+      ];
+    case 'general':
+    default:
+      return const [
+        'Bag it securely and place it in the household waste bin.',
+        'Still edible? Offer it to neighbours or a community fridge before throwing it out.',
+      ];
+  }
+}
+
 class MapDisposalScreen extends StatefulWidget {
   const MapDisposalScreen({super.key});
 
@@ -67,15 +140,18 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
   final MapController _mapController = MapController();
   late Future<List<RecyclingCenter>> _centersFuture;
   late Future<List<CompostingShop>> _shopsFuture;
+  late Future<List<DisposalCategory>> _categoriesFuture;
   LatLng? _userLocation;
   bool _mapReady = false;
   String? _shopFilter;
+  String? _selectedCategory;
 
   @override
   void initState() {
     super.initState();
     _centersFuture = _fetchRecyclingCenters();
     _shopsFuture = _fetchCompostingShops();
+    _categoriesFuture = _fetchDisposalCategories();
     _locateUser(moveMap: true, showErrors: false);
   }
 
@@ -142,6 +218,25 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
         isVerified: row['is_verified'] as bool? ?? false,
       );
     }).toList();
+  }
+
+  Future<List<DisposalCategory>> _fetchDisposalCategories() async {
+    final rows = await Supabase.instance.client
+        .from('item_categories')
+        .select('name, disposal_method, description')
+        .order('sort_order')
+        .order('name');
+
+    return rows.map<DisposalCategory?>((row) {
+      final name = row['name'] as String?;
+      final method = row['disposal_method'] as String?;
+      if (name == null || method == null) return null;
+      return DisposalCategory(
+        name: name,
+        method: method,
+        description: row['description'] as String?,
+      );
+    }).whereType<DisposalCategory>().toList();
   }
 
   // Get the device's GPS position
@@ -470,6 +565,129 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
     );
   }
 
+  Widget _buildDisposalSuggestionCard() {
+    return FutureBuilder<List<DisposalCategory>>(
+      future: _categoriesFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const SurfaceCard(
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: LinearProgressIndicator(color: Color(0xFF1F7A52)),
+            ),
+          );
+        }
+        if (snapshot.hasError) {
+          return const SurfaceCard(
+            child: Text(
+              'Disposal advice could not be loaded. Please try again later.',
+              style: TextStyle(color: Colors.redAccent),
+            ),
+          );
+        }
+
+        final categories = snapshot.data ?? const <DisposalCategory>[];
+        if (categories.isEmpty) return const SizedBox.shrink();
+
+        DisposalCategory? selected;
+        for (final category in categories) {
+          if (category.name == _selectedCategory) {
+            selected = category;
+            break;
+          }
+        }
+
+        return SurfaceCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'What should I do with…?',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Pick an item to see how it should be disposed of in Sibu.',
+                style: TextStyle(fontSize: 13, height: 1.4, color: Color(0xFF5D6F66)),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: categories.map((category) {
+                  return ChoiceChip(
+                    label: Text(category.name),
+                    selected: category.name == _selectedCategory,
+                    onSelected: (_) => setState(() {
+                      _selectedCategory =
+                          category.name == _selectedCategory ? null : category.name;
+                    }),
+                  );
+                }).toList(),
+              ),
+              if (selected != null) ...[
+                const SizedBox(height: 12),
+                const Divider(height: 1),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Icon(
+                      disposalMethodIcon(selected.method),
+                      color: const Color(0xFF1F7A52),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      disposalMethodLabel(selected.method),
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF1A365D),
+                      ),
+                    ),
+                  ],
+                ),
+                if (selected.description != null &&
+                    selected.description!.trim().isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    selected.description!,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      height: 1.4,
+                      color: Color(0xFF5D6F66),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 8),
+                ...disposalMethodTips(selected.method).map(
+                  (tip) => Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('• ', style: TextStyle(color: Color(0xFF1F7A52))),
+                        Expanded(
+                          child: Text(
+                            tip,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              height: 1.4,
+                              color: Color(0xFF20352A),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -596,6 +814,8 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
                   ],
                 ),
               ),
+              const SizedBox(height: 16),
+              _buildDisposalSuggestionCard(),
               const SizedBox(height: 16),
               // Upgraded: Interactive Home Composting Guide Card
               SurfaceCard(
