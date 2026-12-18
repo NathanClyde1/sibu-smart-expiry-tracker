@@ -24,6 +24,31 @@ export interface Centre {
   updatedAt: string;
 }
 
+export type ShopType = 'Hardware' | 'Nursery';
+
+export interface Shop {
+  id: string;
+  name: string;
+  address: string;
+  latitude: number;
+  longitude: number;
+  shopType: ShopType;
+  openingHours: string | null;
+  isVerified: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ShopPayload {
+  name: string;
+  address: string;
+  latitude: number;
+  longitude: number;
+  shopType: ShopType;
+  openingHours: string | null;
+  isVerified: boolean;
+}
+
 export interface Category {
   id: string;
   name: string;
@@ -170,6 +195,19 @@ interface CentreRow {
   updated_at: string;
 }
 
+interface ShopRow {
+  id: string;
+  name: string;
+  address: string;
+  latitude: number;
+  longitude: number;
+  shop_type: ShopType;
+  operating_hours: string | null;
+  is_verified: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
 interface CategoryRow {
   id: string;
   name: string;
@@ -190,6 +228,21 @@ function toCentre(row: CentreRow): Centre {
     openingHours: row.operating_hours,
     acceptedMaterials: row.accepted_materials ?? [],
     notes: row.notes,
+    isVerified: row.is_verified,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function toShop(row: ShopRow): Shop {
+  return {
+    id: row.id,
+    name: row.name,
+    address: row.address,
+    latitude: row.latitude,
+    longitude: row.longitude,
+    shopType: row.shop_type,
+    openingHours: row.operating_hours,
     isVerified: row.is_verified,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -217,6 +270,18 @@ function centrePatch(payload: Partial<CentrePayload>) {
   if (payload.openingHours !== undefined) patch.operating_hours = payload.openingHours;
   if (payload.acceptedMaterials !== undefined) patch.accepted_materials = payload.acceptedMaterials;
   if (payload.notes !== undefined) patch.notes = payload.notes;
+  if (payload.isVerified !== undefined) patch.is_verified = payload.isVerified;
+  return patch;
+}
+
+function shopPatch(payload: Partial<ShopPayload>) {
+  const patch: Record<string, unknown> = {};
+  if (payload.name !== undefined) patch.name = payload.name;
+  if (payload.address !== undefined) patch.address = payload.address;
+  if (payload.latitude !== undefined) patch.latitude = payload.latitude;
+  if (payload.longitude !== undefined) patch.longitude = payload.longitude;
+  if (payload.shopType !== undefined) patch.shop_type = payload.shopType;
+  if (payload.openingHours !== undefined) patch.operating_hours = payload.openingHours;
   if (payload.isVerified !== undefined) patch.is_verified = payload.isVerified;
   return patch;
 }
@@ -249,6 +314,37 @@ export async function deleteCentre(id: string): Promise<void> {
   await requireAdmin();
   const { error } = await supabase.from('recycling_centers').delete().eq('id', id);
   if (error) throw fail(error, 'Could not delete centre');
+}
+
+/* --------------------------------------------------------------------- shops */
+
+export async function listShops(): Promise<Shop[]> {
+  await requireAdmin();
+  const { data, error } = await supabase
+    .from('composting_shops')
+    .select('*')
+    .order('shop_type')
+    .order('name');
+  if (error) throw fail(error, 'Could not load shops');
+  return (data as ShopRow[]).map(toShop);
+}
+
+export async function createShop(payload: ShopPayload): Promise<void> {
+  await requireAdmin();
+  const { error } = await supabase.from('composting_shops').insert(shopPatch(payload));
+  if (error) throw fail(error, 'Could not save shop');
+}
+
+export async function updateShop(id: string, patch: Partial<ShopPayload>): Promise<void> {
+  await requireAdmin();
+  const { error } = await supabase.from('composting_shops').update(shopPatch(patch)).eq('id', id);
+  if (error) throw fail(error, 'Could not update shop');
+}
+
+export async function deleteShop(id: string): Promise<void> {
+  await requireAdmin();
+  const { error } = await supabase.from('composting_shops').delete().eq('id', id);
+  if (error) throw fail(error, 'Could not delete shop');
 }
 
 /* -------------------------------------------------------------- categories */

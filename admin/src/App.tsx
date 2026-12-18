@@ -6,6 +6,7 @@ import Categories from './pages/Categories';
 import Centres from './pages/Centres';
 import Login from './pages/Login';
 import Overview from './pages/Overview';
+import Shops from './pages/Shops';
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -59,6 +60,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Overview />} />
           <Route path="/centres" element={<Centres />} />
+          <Route path="/shops" element={<Shops />} />
           <Route path="/categories" element={<Categories />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
