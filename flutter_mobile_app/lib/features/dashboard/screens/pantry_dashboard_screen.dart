@@ -86,60 +86,71 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
 
   Widget _buildHeader() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: const Color(0xFFE5F1E9),
-              borderRadius: BorderRadius.circular(12),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1F7A52),
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: Colors.white.withAlpha(28),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(
+                Icons.eco_outlined,
+                color: Colors.white,
+              ),
             ),
-            child: const Icon(Icons.eco_outlined, color: Color(0xFF1F7A52)),
-          ),
-          const SizedBox(width: 12),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'SIBU DISPOSAL GUIDE',
-                  style: TextStyle(
-                    color: Color(0xFF5D6F66),
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.1,
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'SIBU DISPOSAL GUIDE',
+                    style: TextStyle(
+                      color: Color(0xFFC8EBD3),
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.1,
+                    ),
                   ),
-                ),
-                SizedBox(height: 3),
-                Text(
-                  'My household',
-                  style: TextStyle(
-                    color: Color(0xFF20352A),
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
+                  SizedBox(height: 3),
+                  Text(
+                    'My household',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          IconButton(
-            tooltip: 'Notifications',
-            onPressed:
-                widget.onOpenAlerts ??
-                () => _showMessage('Notifications are not connected yet.'),
-            icon: const Icon(Icons.notifications_none_rounded),
-          ),
-          IconButton(
-            tooltip: 'Account',
-            onPressed: widget.onOpenAccount,
-            icon: const Icon(
-              Icons.person_outline_rounded,
-              color: Color(0xFF20352A),
+            IconButton(
+              tooltip: 'Notifications',
+              onPressed:
+                  widget.onOpenAlerts ??
+                  () => _showMessage('Notifications are not connected yet.'),
+              icon: const Icon(Icons.notifications_none_rounded),
+              color: Colors.white,
             ),
-          ),
-        ],
+            IconButton(
+              tooltip: 'Account',
+              onPressed: widget.onOpenAccount,
+              icon: const Icon(
+                Icons.person_outline_rounded,
+                color: Colors.white,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

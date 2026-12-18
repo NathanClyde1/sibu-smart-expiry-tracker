@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:smart_expiry_guide/features/map_disposal/dashboard/screens/camera_capture_screen.dart';
-import 'package:smart_expiry_guide/features/map_disposal/dashboard/screens/inventory_screen.dart';
-import 'package:smart_expiry_guide/features/map_disposal/dashboard/services/image_text_recognition_service.dart';
-import 'package:smart_expiry_guide/features/map_disposal/dashboard/widgets/add_item_options_sheet.dart';
-import 'package:smart_expiry_guide/features/map_disposal/dashboard/widgets/manual_entry_sheet.dart';
+import 'package:smart_expiry_guide/features/dashboard/screens/camera_capture_screen.dart';
+import 'package:smart_expiry_guide/features/dashboard/screens/inventory_screen.dart';
+import 'package:smart_expiry_guide/features/dashboard/services/image_text_recognition_service.dart';
+import 'package:smart_expiry_guide/features/dashboard/widgets/add_item_options_sheet.dart';
+import 'package:smart_expiry_guide/features/dashboard/widgets/manual_entry_sheet.dart';
 
 void main() {
   testWidgets('add options offer camera, gallery and manual entry', (
@@ -41,14 +41,16 @@ void main() {
     expect(selectedOption, 'manual');
   });
 
-  testWidgets('inventory lists the sample storage locations', (tester) async {
+  testWidgets('inventory explains that storage locations are not available yet', (
+    tester,
+  ) async {
     await tester.pumpWidget(const MaterialApp(home: InventoryScreen()));
 
-    expect(find.text('Pantry'), findsOneWidget);
-    expect(find.text('Kitchen'), findsOneWidget);
-    expect(find.text('Fridge'), findsOneWidget);
-    expect(find.text('Freezer'), findsOneWidget);
-    expect(find.text('Sample location counts · not synced'), findsOneWidget);
+    expect(find.text('Storage locations'), findsWidgets);
+    expect(
+      find.text('Storage locations are not available yet'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('manual entry validates fields and does not claim to save', (
