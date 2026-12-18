@@ -610,74 +610,155 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
                 'Pick an item to see how it should be disposed of in Sibu.',
                 style: TextStyle(fontSize: 13, height: 1.4, color: Color(0xFF5D6F66)),
               ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: categories.map((category) {
-                  return ChoiceChip(
-                    label: Text(category.name),
-                    selected: category.name == _selectedCategory,
-                    onSelected: (_) => setState(() {
+              const SizedBox(height: 12),
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 3,
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                  childAspectRatio: 1.05,
+                ),
+                itemCount: categories.length,
+                itemBuilder: (context, index) {
+                  final category = categories[index];
+                  final isSelected = category.name == _selectedCategory;
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => setState(() {
                       _selectedCategory =
-                          category.name == _selectedCategory ? null : category.name;
+                          isSelected ? null : category.name;
                     }),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 120),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? const Color(0xFF1F7A52)
+                            : Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isSelected
+                              ? const Color(0xFF1F7A52)
+                              : const Color(0xFFDFE7E2),
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            _iconForCategoryName(
+                              category.name,
+                              category.method,
+                            ),
+                            size: 22,
+                            color: isSelected
+                                ? Colors.white
+                                : const Color(0xFF1F7A52),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            category.name,
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              height: 1.2,
+                              color: isSelected
+                                  ? Colors.white
+                                  : const Color(0xFF20352A),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   );
-                }).toList(),
+                },
               ),
               if (selected != null) ...[
                 const SizedBox(height: 12),
-                const Divider(height: 1),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Icon(
-                      disposalMethodIcon(selected.method),
-                      color: const Color(0xFF1F7A52),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      disposalMethodLabel(selected.method),
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF1A365D),
-                      ),
-                    ),
-                  ],
-                ),
-                if (selected.description != null &&
-                    selected.description!.trim().isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    selected.description!,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      height: 1.4,
-                      color: Color(0xFF5D6F66),
-                    ),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1F7A52),
+                    borderRadius: BorderRadius.circular(24),
                   ),
-                ],
-                const SizedBox(height: 8),
-                ...disposalMethodTips(selected.method).map(
-                  (tip) => Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('• ', style: TextStyle(color: Color(0xFF1F7A52))),
-                        Expanded(
-                          child: Text(
-                            tip,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              height: 1.4,
-                              color: Color(0xFF20352A),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withAlpha(31),
+                              shape: BoxShape.circle,
                             ),
+                            child: Icon(
+                              disposalMethodIcon(selected.method),
+                              color: Colors.white,
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              disposalMethodLabel(selected.method),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (selected.description != null &&
+                          selected.description!.trim().isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          selected.description!,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            height: 1.4,
+                            color: Color(0xFFC8EBD3),
                           ),
                         ),
                       ],
-                    ),
+                      const SizedBox(height: 8),
+                      ...disposalMethodTips(selected.method).map(
+                        (tip) => Padding(
+                          padding: const EdgeInsets.only(top: 3),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                '• ',
+                                style: TextStyle(color: Color(0xFFC8EBD3)),
+                              ),
+                              Expanded(
+                                child: Text(
+                                  tip,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    height: 1.4,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -686,6 +767,32 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
         );
       },
     );
+  }
+
+  IconData _iconForCategoryName(String name, String method) {
+    final n = name.toLowerCase();
+    if (n.contains('veg') || n.contains('fruit') || n.contains('cooked')) {
+      return Icons.eco_outlined;
+    }
+    if (n.contains('oil')) return Icons.water_drop_outlined;
+    if (n.contains('battery')) return Icons.battery_full_outlined;
+    if (n.contains('e-waste') || n.contains('electronic')) {
+      return Icons.devices_outlined;
+    }
+    if (n.contains('paper') || n.contains('cardboard')) {
+      return Icons.article_outlined;
+    }
+    if (n.contains('glass')) return Icons.local_drink_outlined;
+    if (n.contains('textile') || n.contains('cloth')) {
+      return Icons.checkroom_outlined;
+    }
+    if (n.contains('styrofoam') || n.contains('plastic')) {
+      return Icons.takeout_dining_outlined;
+    }
+    if (n.contains('aluminium') || n.contains('metal')) {
+      return Icons.recycling;
+    }
+    return disposalMethodIcon(method);
   }
 
   @override
