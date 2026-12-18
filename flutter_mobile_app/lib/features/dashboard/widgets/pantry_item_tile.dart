@@ -22,6 +22,7 @@ class PantryItemTile extends StatelessWidget {
       < 0 => 'Expired',
       0 => 'Today',
       1 => '1 day left',
+      > 99 => '99+ days left',
       _ => '$daysLeft days left',
     };
 

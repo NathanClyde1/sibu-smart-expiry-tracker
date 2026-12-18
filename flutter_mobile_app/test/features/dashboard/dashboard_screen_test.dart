@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:smart_expiry_guide/features/dashboard/models/manual_pantry_item_draft.dart';
 import 'package:smart_expiry_guide/features/dashboard/models/pantry_item.dart';
 import 'package:smart_expiry_guide/features/dashboard/screens/dashboard_screen.dart';
 import 'package:smart_expiry_guide/features/dashboard/services/pantry_repository.dart';
@@ -12,27 +13,37 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(
-      const MaterialApp(home: DashboardScreen(isAuthenticated: false)),
+      const MaterialApp(
+        home: DashboardScreen(
+          isAuthenticated: true,
+          supabaseRepository: _FakePantryRepository(),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.text('Your pantry'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Your items'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Your items'), findsOneWidget);
   });
 
   testWidgets('dashboard add action opens photo and manual-entry options', (
     tester,
   ) async {
     await tester.pumpWidget(
-      const MaterialApp(home: DashboardScreen(isAuthenticated: false)),
+      const MaterialApp(
+        home: DashboardScreen(
+          isAuthenticated: true,
+          supabaseRepository: _FakePantryRepository(),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(
-      find.text('Add item'),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
     await tester.tap(find.text('Add item'));
     await tester.pumpAndSettle();
 
@@ -41,9 +52,7 @@ void main() {
     expect(find.text('Manual Entry'), findsOneWidget);
   });
 
-  testWidgets('selects preview or Supabase data based on authentication', (
-    tester,
-  ) async {
+  testWidgets('selects Supabase data only when authenticated', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: DashboardScreen(
@@ -53,16 +62,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Preview version'), findsOneWidget);
-    expect(find.byType(Switch), findsNothing);
-
-    final verticalScroll = find.byType(Scrollable).first;
-    await tester.scrollUntilVisible(
-      find.text('Avocado'),
-      200,
-      scrollable: verticalScroll,
-    );
-    expect(find.text('Avocado'), findsOneWidget);
+    expect(find.text('Sign in required'), findsOneWidget);
+    expect(find.text('Could not load pantry items'), findsOneWidget);
 
     await tester.pumpWidget(
       const MaterialApp(
@@ -90,13 +91,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Preview version'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Avocado'),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.text('Avocado'), findsOneWidget);
+    expect(find.text('Sign in required'), findsOneWidget);
   });
 }
 
@@ -113,4 +108,7 @@ class _FakePantryRepository implements PantryRepository {
           quantity: 1,
         ),
       ];
+
+  @override
+  Future<void> addItem(ManualPantryItemDraft draft) async {}
 }
