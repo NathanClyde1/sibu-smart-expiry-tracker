@@ -136,13 +136,36 @@ class PantryItemTile extends StatelessWidget {
   static String? illustrationFor(String name, String category) {
     final n = name.toLowerCase();
     final c = category.toLowerCase();
+    if (n.contains('apple') ||
+        n.contains('pear') ||
+        n.contains('orange') ||
+        n.contains('grape') ||
+        n.contains('mango') ||
+        n.contains('watermelon')) {
+      return 'assets/illustrations/fruit.png';
+    }
     if (n.contains('milk') ||
         n.contains('santan') ||
         n.contains('juice') ||
         n.contains('drink') ||
         n.contains('tea') ||
-        n.contains('coffee')) {
-      return 'assets/illustrations/drinks.png';
+        n.contains('coffee') ||
+        n.contains('yogurt') ||
+        n.contains('cheese') ||
+        c == 'dairy' ||
+        c.contains('dairy')) {
+      return 'assets/illustrations/dairy.png';
+    }
+    if (n.contains('bread') ||
+        n.contains('bun') ||
+        n.contains('toast') ||
+        n.contains('cake') ||
+        n.contains('croissant') ||
+        c.contains('bakery')) {
+      return 'assets/illustrations/bakery.png';
+    }
+    if (n.contains('egg')) {
+      return 'assets/illustrations/eggs.png';
     }
     if (n.contains('laksa') ||
         n.contains('paste') ||
@@ -160,10 +183,8 @@ class PantryItemTile extends StatelessWidget {
         n.contains('leaf') ||
         n.contains('herb') ||
         n.contains('salad') ||
-        n.contains('apple') ||
-        n.contains('fruit') ||
         n.contains('banana') ||
-        n.contains('orange') ||
+        n.contains('fruit') ||
         c.contains('produce') ||
         c.contains('fruit') ||
         c.contains('vegetable')) {

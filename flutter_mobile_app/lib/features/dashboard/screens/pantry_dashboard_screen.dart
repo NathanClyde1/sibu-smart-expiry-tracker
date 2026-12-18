@@ -465,6 +465,10 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
       > 99 => '99+ days',
       _ => '$daysLeft days',
     };
+    final illustration = PantryItemTile.illustrationFor(
+      item.name,
+      item.category,
+    );
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -472,6 +476,23 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         child: Row(
           children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: const Color(0xFFF0F5F1),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: illustration != null
+                  ? Image.asset(illustration, fit: BoxFit.cover)
+                  : Icon(
+                      _rowIconForCategory(item.category),
+                      size: 20,
+                      color: AppColors.brandGreen,
+                    ),
+            ),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -516,6 +537,16 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
         ),
       ),
     );
+  }
+
+  IconData _rowIconForCategory(String category) {
+    return switch (category.toLowerCase()) {
+      'produce' || 'fruit' || 'vegetable' => Icons.eco_outlined,
+      'dairy' => Icons.local_drink_outlined,
+      'bakery' => Icons.bakery_dining_outlined,
+      'meat' || 'seafood' => Icons.set_meal_outlined,
+      _ => Icons.inventory_2_outlined,
+    };
   }
 
   Future<void> _markUsed(PantryItem item) async {
