@@ -297,7 +297,7 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
         : ('All clear for today', 'Nothing is about to spoil. Nice one.');
 
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
       decoration: BoxDecoration(
         color: AppColors.brandGreen,
         borderRadius: BorderRadius.circular(24),
@@ -351,7 +351,7 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 22),
           Row(
             children: [
               Expanded(
@@ -362,7 +362,11 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
                   style: FilledButton.styleFrom(
                     backgroundColor: Colors.white,
                     foregroundColor: AppColors.primary,
-                    minimumSize: const Size.fromHeight(44),
+                    minimumSize: Size.zero,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(22),
+                    ),
                   ),
                   icon: const Icon(Icons.add, size: 18),
                   label: const Text('Add food'),
@@ -379,7 +383,11 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
                   style: OutlinedButton.styleFrom(
                     foregroundColor: Colors.white,
                     side: const BorderSide(color: Colors.white54),
-                    minimumSize: const Size.fromHeight(44),
+                    minimumSize: Size.zero,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(22),
+                    ),
                   ),
                   icon: const Icon(Icons.recycling, size: 18),
                   label: const Text('Disposal'),
