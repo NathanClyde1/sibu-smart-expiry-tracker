@@ -218,7 +218,7 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
         _buildSectionHeader('Use today', useToday.length),
         const SizedBox(height: 10),
         if (useToday.isEmpty)
-          const _EmptyNote(text: 'All clear for today — nothing is about to spoil.')
+          _buildEcoTip()
         else
           ...useToday.map(_buildUseTodayTile),
         const SizedBox(height: 20),
@@ -391,6 +391,40 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
             ),
           ),
       ],
+    );
+  }
+
+  Widget _buildEcoTip() {
+    return SurfaceCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: const BoxDecoration(
+              color: AppColors.secondaryContainer,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.lightbulb_outline_rounded,
+              size: 19,
+              color: AppColors.primary,
+            ),
+          ),
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Text(
+              'Quick tip: Fruit peels and coffee grounds can go straight into home compost.',
+              style: TextStyle(
+                color: AppColors.onSurfaceMuted,
+                fontSize: 13,
+                height: 1.35,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
