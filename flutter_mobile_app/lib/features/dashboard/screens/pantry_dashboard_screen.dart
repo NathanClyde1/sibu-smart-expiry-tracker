@@ -233,7 +233,7 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
         _buildSectionHeader('Fresh', fresh.length),
         const SizedBox(height: 10),
         if (fresh.isEmpty)
-          const _EmptyNote(text: 'No long-life items tracked yet.')
+          _buildFreshEmptyState()
         else
           ...fresh.map((item) => _buildCompactRow(item)),
       ],
@@ -392,6 +392,44 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
             ),
           ),
       ],
+    );
+  }
+
+  Widget _buildFreshEmptyState() {
+    return SurfaceCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: const BoxDecoration(
+              color: AppColors.secondaryContainer,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.soup_kitchen_outlined,
+              size: 19,
+              color: AppColors.primary,
+            ),
+          ),
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Text(
+              'No long-life items yet',
+              style: TextStyle(color: AppColors.onSurfaceMuted, fontSize: 13),
+            ),
+          ),
+          TextButton.icon(
+            onPressed:
+                widget.onAddItem ??
+                () => _showAddItemOptions(),
+            icon: const Icon(Icons.add, size: 16),
+            label: const Text('Add item'),
+            style: TextButton.styleFrom(foregroundColor: AppColors.primary),
+          ),
+        ],
+      ),
     );
   }
 
