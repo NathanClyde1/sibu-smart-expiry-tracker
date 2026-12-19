@@ -72,12 +72,15 @@ class SyncAlertsScreen extends StatelessWidget {
                   inactiveThumbColor: Colors.white,
                   title: Row(
                     children: [
-                      Text(
-                        'Weekly waste summary',
-                        style: TextStyle(
-                          color: Color(0xFF20352A),
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
+                      Flexible(
+                        child: Text(
+                          'Weekly waste summary',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Color(0xFF20352A),
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                       SizedBox(width: 8),
