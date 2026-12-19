@@ -93,7 +93,7 @@ class SyncAlertsScreen extends StatelessWidget {
             ),
           ),
           SizedBox(height: 16),
-          _NotSyncingCard(),
+          _SyncStatusCard(),
         ],
       ),
     );
@@ -124,9 +124,10 @@ class _ComingSoonBadge extends StatelessWidget {
   }
 }
 
-/// Placeholder until offline cache + background sync land.
-class _NotSyncingCard extends StatelessWidget {
-  const _NotSyncingCard();
+/// Sync state note: pantry data syncs with Supabase; reminder schedules
+/// themselves are stored locally until background refresh lands.
+class _SyncStatusCard extends StatelessWidget {
+  const _SyncStatusCard();
 
   @override
   Widget build(BuildContext context) {
@@ -137,13 +138,13 @@ class _NotSyncingCard extends StatelessWidget {
             width: 40,
             height: 40,
             decoration: const BoxDecoration(
-              color: Color(0xFFF1F5EF),
+              color: Color(0xFFE6F2EB),
               shape: BoxShape.circle,
             ),
             child: const Icon(
-              Icons.cloud_off_outlined,
+              Icons.cloud_done_rounded,
               size: 20,
-              color: Color(0xFF5D6F66),
+              color: Color(0xFF1F7A52),
             ),
           ),
           const SizedBox(width: 12),
@@ -152,12 +153,12 @@ class _NotSyncingCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Not syncing yet',
+                  'Cloud sync: Connected',
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
                 ),
                 SizedBox(height: 2),
                 Text(
-                  'Background sync is coming soon. Your reminders are saved on this device.',
+                  'Your pantry syncs with Supabase. Reminder schedules are stored on this device.',
                   style: TextStyle(fontSize: 12.5, color: Color(0xFF5D6F66)),
                 ),
               ],
