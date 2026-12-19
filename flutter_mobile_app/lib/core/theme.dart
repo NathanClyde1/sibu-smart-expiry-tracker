@@ -18,13 +18,23 @@ abstract final class AppColors {
   static const overdueContainer = Color(0xFFFFDAD6);
   static const onOverdueContainer = Color(0xFF410002);
 
-  static const background = Color(0xFFF6FAF5);
+  static const background = Color(0xFFF4F6F4);
   static const surfaceLow = Color(0xFFF1F5EF);
   static const surfaceContainer = Color(0xFFEBEFE9);
   static const outlineVariant = Color(0xFFBEC9C0);
   static const onSurfaceMuted = Color(0xFF5D6F66);
   static const onSurfaceStrong = Color(0xFF20352A);
 }
+
+/// Soft drop shadow shared by every white card, so surfaces lift gently off
+/// the warm off-white app background instead of relying on hairline borders.
+const cardShadow = [
+  BoxShadow(
+    color: Color(0x0F1F2A22),
+    blurRadius: 16,
+    offset: Offset(0, 5),
+  ),
+];
 
 ThemeData appTheme() {
   const scheme = ColorScheme(

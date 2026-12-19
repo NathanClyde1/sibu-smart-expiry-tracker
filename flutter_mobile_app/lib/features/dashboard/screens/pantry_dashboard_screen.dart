@@ -172,7 +172,7 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.outlineVariant),
+          boxShadow: cardShadow,
         ),
         child: Row(
           children: [
