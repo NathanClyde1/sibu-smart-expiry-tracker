@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/food_categories.dart';
 import '../../../core/theme.dart';
 import '../models/pantry_item.dart';
 
@@ -41,7 +42,7 @@ class PantryItemTile extends StatelessWidget {
     // Freshness bar: full bar at 14+ days, draining towards red as expiry nears.
     final freshness = daysLeft.clamp(0, 14) / 14.0;
 
-    final illustration = illustrationFor(item.name, item.category);
+    final spec = FoodCategories.resolve(item.name, item.category);
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -58,16 +59,13 @@ class PantryItemTile extends StatelessWidget {
                 width: 52,
                 height: 52,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF0F5F1),
+                  color: spec.tint,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 clipBehavior: Clip.antiAlias,
-                child: illustration != null
-                    ? Image.asset(illustration, fit: BoxFit.cover)
-                    : Icon(
-                        _iconForCategory(item.category),
-                        color: statusColor,
-                      ),
+                child: spec.illustration != null
+                    ? Image.asset(spec.illustration!, fit: BoxFit.cover)
+                    : Icon(spec.icon, color: spec.iconColor),
               ),
               const SizedBox(width: 13),
               Expanded(
@@ -86,7 +84,7 @@ class PantryItemTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${item.category}  •  Qty ${item.quantity}',
+                      '${spec.label}  •  Qty ${item.quantity}',
                       style: const TextStyle(
                         color: AppColors.onSurfaceMuted,
                         fontSize: 12,
@@ -129,77 +127,5 @@ class PantryItemTile extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  /// Design-export illustration for a food item, or null to fall back to the
-  /// category icon. Matched on the item name first, then its category.
-  static String? illustrationFor(String name, String category) {
-    final n = name.toLowerCase();
-    final c = category.toLowerCase();
-    if (n.contains('apple') ||
-        n.contains('pear') ||
-        n.contains('orange') ||
-        n.contains('grape') ||
-        n.contains('mango') ||
-        n.contains('watermelon')) {
-      return 'assets/illustrations/fruit.png';
-    }
-    if (n.contains('milk') ||
-        n.contains('santan') ||
-        n.contains('juice') ||
-        n.contains('drink') ||
-        n.contains('tea') ||
-        n.contains('coffee') ||
-        n.contains('yogurt') ||
-        n.contains('cheese') ||
-        c == 'dairy' ||
-        c.contains('dairy')) {
-      return 'assets/illustrations/dairy.png';
-    }
-    if (n.contains('bread') ||
-        n.contains('bun') ||
-        n.contains('toast') ||
-        n.contains('cake') ||
-        n.contains('croissant') ||
-        c.contains('bakery')) {
-      return 'assets/illustrations/bakery.png';
-    }
-    if (n.contains('egg')) {
-      return 'assets/illustrations/eggs.png';
-    }
-    if (n.contains('laksa') ||
-        n.contains('paste') ||
-        n.contains('sauce') ||
-        n.contains('sambal') ||
-        n.contains('curry') ||
-        n.contains('jam') ||
-        n.contains('honey')) {
-      return 'assets/illustrations/paste_jar.png';
-    }
-    if (n.contains('kangkung') ||
-        n.contains('veg') ||
-        n.contains('spinach') ||
-        n.contains('green') ||
-        n.contains('leaf') ||
-        n.contains('herb') ||
-        n.contains('salad') ||
-        n.contains('banana') ||
-        n.contains('fruit') ||
-        c.contains('produce') ||
-        c.contains('fruit') ||
-        c.contains('vegetable')) {
-      return 'assets/illustrations/greens.png';
-    }
-    return null;
-  }
-
-  IconData _iconForCategory(String category) {
-    return switch (category.toLowerCase()) {
-      'produce' || 'fruit' || 'vegetable' => Icons.eco_outlined,
-      'dairy' => Icons.local_drink_outlined,
-      'bakery' => Icons.bakery_dining_outlined,
-      'meat' || 'seafood' => Icons.set_meal_outlined,
-      _ => Icons.inventory_2_outlined,
-    };
   }
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/food_categories.dart';
 import '../../../core/theme.dart';
 import '../../../core/widgets/surface_card.dart';
 import '../models/pantry_item.dart';
@@ -478,10 +479,7 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
       > 99 => '99+ days',
       _ => '$daysLeft days',
     };
-    final illustration = PantryItemTile.illustrationFor(
-      item.name,
-      item.category,
-    );
+    final spec = FoodCategories.resolve(item.name, item.category);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -493,17 +491,13 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: const Color(0xFFF0F5F1),
+                color: spec.tint,
                 borderRadius: BorderRadius.circular(10),
               ),
               clipBehavior: Clip.antiAlias,
-              child: illustration != null
-                  ? Image.asset(illustration, fit: BoxFit.cover)
-                  : Icon(
-                      _rowIconForCategory(item.category),
-                      size: 20,
-                      color: AppColors.brandGreen,
-                    ),
+              child: spec.illustration != null
+                  ? Image.asset(spec.illustration!, fit: BoxFit.cover)
+                  : Icon(spec.icon, size: 20, color: spec.iconColor),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -522,7 +516,7 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${item.category}  •  Qty ${item.quantity}',
+                    '${spec.label}  •  Qty ${item.quantity}',
                     style: const TextStyle(
                       color: AppColors.onSurfaceMuted,
                       fontSize: 12,
@@ -550,16 +544,6 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
         ),
       ),
     );
-  }
-
-  IconData _rowIconForCategory(String category) {
-    return switch (category.toLowerCase()) {
-      'produce' || 'fruit' || 'vegetable' => Icons.eco_outlined,
-      'dairy' => Icons.local_drink_outlined,
-      'bakery' => Icons.bakery_dining_outlined,
-      'meat' || 'seafood' => Icons.set_meal_outlined,
-      _ => Icons.inventory_2_outlined,
-    };
   }
 
   Future<void> _markUsed(PantryItem item) async {
