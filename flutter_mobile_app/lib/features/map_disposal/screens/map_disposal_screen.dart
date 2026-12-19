@@ -957,13 +957,25 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
               SurfaceCard(
                 child: ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.eco_outlined, color: Color(0xFF1F7A52)),
+                  leading: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFC8EBD3),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.eco_outlined,
+                      size: 20,
+                      color: Color(0xFF1F7A52),
+                    ),
+                  ),
                   title: const Text(
                     'Interactive Composting Guide',
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF1A365D),
+                      color: Color(0xFF20352A),
                     ),
                   ),
                   subtitle: const Padding(
