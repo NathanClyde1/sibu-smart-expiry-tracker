@@ -287,7 +287,7 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
     final (headline, subtitle) = useToday.isNotEmpty
         ? (
             '${useToday.length} ${useToday.length == 1 ? 'item' : 'items'} to use today',
-            'Cook ${useToday.first.name} first.',
+            'Use ${useToday.first.name} first.',
           )
         : soon.isNotEmpty
         ? (
@@ -567,7 +567,7 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
       _reloadItems();
       _showMessage('Marked "${item.name}" as used.');
     } catch (e) {
-      _showMessage('Could not update item: $e');
+      _showMessage('Could not mark "${item.name}" as used. Check your connection and try again.');
     }
   }
 

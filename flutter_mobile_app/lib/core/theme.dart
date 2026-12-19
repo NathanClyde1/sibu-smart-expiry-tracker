@@ -114,5 +114,14 @@ ThemeData appTheme() {
         textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
       ),
     ),
+    // Outlined buttons (secondary actions like "Dispose" / "Disposal") get the
+    // same 12 radius so they sit visually consistent next to filled buttons.
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size.fromHeight(50),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+      ),
+    ),
   );
 }

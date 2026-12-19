@@ -89,9 +89,10 @@ class _SupabasePantryRepository implements PantryRepository {
   @override
   Future<void> deleteItem(String id) async {
     final client = Supabase.instance.client;
-    if (client.auth.currentUser == null) {
+    final user = client.auth.currentUser;
+    if (user == null) {
       throw StateError('A signed-in user is required to modify pantry items.');
     }
-    await client.from('pantry_items').delete().eq('id', id);
+    await client.from('pantry_items').delete().eq('id', id).eq('user_id', user.id);
   }
 }
