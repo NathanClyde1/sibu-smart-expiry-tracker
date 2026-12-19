@@ -34,7 +34,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       body: IndexedStack(
         index: _index,
         children: [
-          const DashboardScreen(),
+          DashboardScreen(
+            onOpenDisposal: () => setState(() => _index = 1),
+          ),
           const MapDisposalScreen(),
           const SyncAlertsScreen(),
           AccountScreen(auth: widget.auth, user: widget.user),

@@ -1,13 +1,20 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/food_categories.dart';
+import '../../../core/theme.dart';
+import '../../../core/widgets/surface_card.dart';
 import '../models/pantry_item.dart';
 import '../services/pantry_repository.dart';
-import 'camera_capture_screen.dart';
 import '../widgets/add_item_options_sheet.dart';
+import 'camera_capture_screen.dart';
 import '../widgets/manual_entry_sheet.dart';
 import '../widgets/pantry_item_tile.dart';
 import '../widgets/pantry_summary_card.dart';
 
+/// Redesigned home dashboard (SibuPantry / Stitch export): green hero with the
+/// day's urgency, stat cards, and items grouped into Use today / This week /
+/// Fresh. Structure and strings are intentionally data-driven — the same
+/// repository contract as before.
 class PantryDashboardScreen extends StatefulWidget {
   const PantryDashboardScreen({
     super.key,
@@ -16,6 +23,7 @@ class PantryDashboardScreen extends StatefulWidget {
     this.onAddItem,
     this.onOpenAccount,
     this.onOpenAlerts,
+    this.onOpenDisposal,
   });
 
   final PantryRepository? supabaseRepository;
@@ -23,6 +31,7 @@ class PantryDashboardScreen extends StatefulWidget {
   final VoidCallback? onAddItem;
   final VoidCallback? onOpenAccount;
   final VoidCallback? onOpenAlerts;
+  final VoidCallback? onOpenDisposal;
 
   @override
   State<PantryDashboardScreen> createState() => _PantryDashboardScreenState();
@@ -30,7 +39,6 @@ class PantryDashboardScreen extends StatefulWidget {
 
 class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
   late Future<List<PantryItem>> _itemsFuture;
-  String _selectedCategory = 'All';
 
   @override
   void initState() {
@@ -42,20 +50,31 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
   void didUpdateWidget(covariant PantryDashboardScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.isAuthenticated != oldWidget.isAuthenticated) {
-      _selectedCategory = 'All';
       _itemsFuture = _fetchItems();
     }
+  }
+
+  Future<List<PantryItem>> _fetchItems() {
+    if (!widget.isAuthenticated) {
+      return Future.error(StateError('Sign in to view your pantry items.'));
+    }
+
+    final repository = widget.supabaseRepository ?? PantryRepository.supabase();
+    return repository.fetchItems();
+  }
+
+  void _reloadItems() {
+    setState(() => _itemsFuture = _fetchItems());
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF3F6F4),
+      backgroundColor: AppColors.background,
       body: SafeArea(
         child: Column(
           children: [
             _buildHeader(),
-            _buildDataSourceStatus(),
             Expanded(
               child: FutureBuilder<List<PantryItem>>(
                 future: _itemsFuture,
@@ -69,7 +88,7 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
                   if (!snapshot.hasData) {
                     return const Center(
                       child: CircularProgressIndicator(
-                        color: Color(0xFF1F7A52),
+                        color: AppColors.brandGreen,
                       ),
                     );
                   }
@@ -86,17 +105,17 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
 
   Widget _buildHeader() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
+      padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
       child: Row(
         children: [
           Container(
-            width: 44,
-            height: 44,
+            width: 40,
+            height: 40,
             decoration: BoxDecoration(
-              color: const Color(0xFFE5F1E9),
+              color: AppColors.secondaryContainer,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(Icons.eco_outlined, color: Color(0xFF1F7A52)),
+            child: const Icon(Icons.eco_outlined, color: AppColors.primary),
           ),
           const SizedBox(width: 12),
           const Expanded(
@@ -106,22 +125,39 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
                 Text(
                   'SIBU DISPOSAL GUIDE',
                   style: TextStyle(
-                    color: Color(0xFF5D6F66),
+                    color: AppColors.onSurfaceMuted,
                     fontSize: 10,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 1.1,
                   ),
                 ),
-                SizedBox(height: 3),
+                SizedBox(height: 2),
                 Text(
                   'My household',
                   style: TextStyle(
-                    color: Color(0xFF20352A),
+                    color: AppColors.onSurfaceStrong,
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
               ],
+            ),
+          ),
+          Tooltip(
+            message: widget.isAuthenticated
+                ? 'Pantry synced with Supabase'
+                : 'Sign in to sync your pantry',
+            child: Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Icon(
+                widget.isAuthenticated
+                    ? Icons.cloud_done_rounded
+                    : Icons.cloud_off_outlined,
+                size: 20,
+                color: widget.isAuthenticated
+                    ? AppColors.brandGreen
+                    : AppColors.onSurfaceMuted,
+              ),
             ),
           ),
           IconButton(
@@ -130,13 +166,14 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
                 widget.onOpenAlerts ??
                 () => _showMessage('Notifications are not connected yet.'),
             icon: const Icon(Icons.notifications_none_rounded),
+            color: AppColors.onSurfaceStrong,
           ),
           IconButton(
             tooltip: 'Account',
             onPressed: widget.onOpenAccount,
             icon: const Icon(
               Icons.person_outline_rounded,
-              color: Color(0xFF20352A),
+              color: AppColors.onSurfaceStrong,
             ),
           ),
         ],
@@ -144,53 +181,401 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
     );
   }
 
-  Widget _buildDataSourceStatus() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFDFE7E2)),
+  Widget _buildDashboard(List<PantryItem> items) {
+    final useToday = items.where((item) => item.daysUntilExpiry <= 0).toList();
+    final thisWeek = items
+        .where((item) => item.daysUntilExpiry >= 1 && item.daysUntilExpiry <= 7)
+        .toList();
+    final fresh = items.where((item) => item.daysUntilExpiry > 7).toList();
+    final expiringSoon = items
+        .where((item) => item.daysUntilExpiry >= 0 && item.daysUntilExpiry <= 3)
+        .length;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
+      children: [
+        _buildHero(items),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            PantrySummaryCard(
+              title: 'In pantry',
+              value: '${items.length}',
+              caption: 'currently tracked',
+              icon: Icons.inventory_2_outlined,
+              color: AppColors.brandGreen,
+            ),
+            const SizedBox(width: 12),
+            PantrySummaryCard(
+              title: 'Expiring soon',
+              value: '$expiringSoon',
+              caption: 'within 3 days',
+              icon: Icons.schedule_rounded,
+              color: AppColors.warning,
+            ),
+          ],
         ),
+        const SizedBox(height: 24),
+        _buildSectionHeader('Use today', useToday.length),
+        const SizedBox(height: 10),
+        if (useToday.isEmpty)
+          _buildEcoTip()
+        else
+          ...useToday.map(_buildUseTodayTile),
+        const SizedBox(height: 20),
+        _buildSectionHeader('This week', thisWeek.length),
+        const SizedBox(height: 10),
+        if (thisWeek.isEmpty)
+          const _EmptyNote(text: 'Nothing expiring this week.')
+        else
+          ...thisWeek.map((item) => _buildCompactRow(item)),
+        const SizedBox(height: 20),
+        _buildSectionHeader('Fresh', fresh.length),
+        const SizedBox(height: 10),
+        if (fresh.isEmpty)
+          _buildFreshEmptyState()
+        else
+          ...fresh.map((item) => _buildCompactRow(item)),
+      ],
+    );
+  }
+
+  Widget _buildHero(List<PantryItem> items) {
+    final useToday = items.where((item) => item.daysUntilExpiry <= 0).toList();
+    final soon = items
+        .where((item) => item.daysUntilExpiry >= 1 && item.daysUntilExpiry <= 3)
+        .toList();
+
+    final (headline, subtitle) = useToday.isNotEmpty
+        ? (
+            '${useToday.length} ${useToday.length == 1 ? 'item' : 'items'} to use today',
+            'Use ${useToday.first.name} first.',
+          )
+        : soon.isNotEmpty
+        ? (
+            '${soon.length} ${soon.length == 1 ? 'item' : 'items'} expiring soon',
+            '${soon.first.name} goes first — within ${soon.first.daysUntilExpiry} day${soon.first.daysUntilExpiry == 1 ? '' : 's'}.',
+          )
+        : ('All clear for today', 'Nothing is about to spoil. Nice one.');
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
+      decoration: BoxDecoration(
+        color: AppColors.brandGreen,
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Today in Sibu',
+                      style: TextStyle(
+                        color: AppColors.secondaryContainer,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      headline,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 24,
+                        fontWeight: FontWeight.w800,
+                        height: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        color: AppColors.secondaryContainer,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Image.asset(
+                'assets/illustrations/basket_greens.png',
+                width: 84,
+                height: 84,
+                fit: BoxFit.contain,
+              ),
+            ],
+          ),
+          const SizedBox(height: 22),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed:
+                      widget.onAddItem ??
+                      () => _showAddItemOptions(),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: AppColors.primary,
+                    minimumSize: Size.zero,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(22),
+                    ),
+                  ),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Add food'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed:
+                      widget.onOpenDisposal ??
+                      () => _showMessage(
+                        'The disposal guide lives in the next tab.',
+                      ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: const BorderSide(color: Colors.white54),
+                    minimumSize: Size.zero,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(22),
+                    ),
+                  ),
+                  icon: const Icon(Icons.recycling, size: 18),
+                  label: const Text('Disposal'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSectionHeader(String title, int count) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            style: const TextStyle(
+              color: AppColors.onSurfaceStrong,
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        if (count > 0)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+            decoration: BoxDecoration(
+              color: AppColors.secondaryContainer,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              '$count',
+              style: const TextStyle(
+                color: AppColors.primary,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildFreshEmptyState() {
+    return SurfaceCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: const BoxDecoration(
+              color: AppColors.secondaryContainer,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.soup_kitchen_outlined,
+              size: 19,
+              color: AppColors.primary,
+            ),
+          ),
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Text(
+              'No long-life items yet',
+              style: TextStyle(color: AppColors.onSurfaceMuted, fontSize: 13),
+            ),
+          ),
+          TextButton.icon(
+            onPressed:
+                widget.onAddItem ??
+                () => _showAddItemOptions(),
+            icon: const Icon(Icons.add, size: 16),
+            label: const Text('Add item'),
+            style: TextButton.styleFrom(foregroundColor: AppColors.primary),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEcoTip() {
+    return SurfaceCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: const BoxDecoration(
+              color: AppColors.secondaryContainer,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.lightbulb_outline_rounded,
+              size: 19,
+              color: AppColors.primary,
+            ),
+          ),
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Text(
+              'Quick tip: Fruit peels and coffee grounds can go straight into home compost.',
+              style: TextStyle(
+                color: AppColors.onSurfaceMuted,
+                fontSize: 13,
+                height: 1.35,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildUseTodayTile(PantryItem item) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        children: [
+          PantryItemTile(item: item),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton(
+                  onPressed: () => _markUsed(item),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(42),
+                  ),
+                  child: const Text('Mark used'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed:
+                      widget.onOpenDisposal ??
+                      () => _showMessage(
+                        'The disposal guide lives in the next tab.',
+                      ),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(42),
+                  ),
+                  child: const Text('Dispose'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCompactRow(PantryItem item) {
+    final daysLeft = item.daysUntilExpiry;
+    final (pillColor, pillTextColor) = switch (daysLeft) {
+      <= 3 => (AppColors.warningContainer, AppColors.onWarningContainer),
+      _ => (AppColors.secondaryContainer, const Color(0xFF183626)),
+    };
+    final label = switch (daysLeft) {
+      1 => '1 day',
+      > 99 => '99+ days',
+      _ => '$daysLeft days',
+    };
+    final spec = FoodCategories.resolve(item.name, item.category);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: SurfaceCard(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         child: Row(
           children: [
-            Icon(
-              widget.isAuthenticated
-                  ? Icons.cloud_outlined
-                  : Icons.lock_outline_rounded,
-              color: widget.isAuthenticated
-                  ? const Color(0xFF1F7A52)
-                  : const Color(0xFFC08A1E),
-              size: 21,
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: spec.tint,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: spec.illustration != null
+                  ? Image.asset(spec.illustration!, fit: BoxFit.cover)
+                  : Icon(spec.icon, size: 20, color: spec.iconColor),
             ),
-            const SizedBox(width: 11),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    widget.isAuthenticated
-                        ? 'Account pantry'
-                        : 'Sign in required',
+                    item.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      color: Color(0xFF20352A),
-                      fontSize: 13,
+                      color: AppColors.onSurfaceStrong,
+                      fontSize: 15,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    widget.isAuthenticated
-                        ? 'Reading your Supabase pantry'
-                        : 'Sign in to view your saved pantry items',
+                    '${spec.label}  •  Qty ${item.quantity}',
                     style: const TextStyle(
-                      color: Color(0xFF5D6F66),
-                      fontSize: 11,
+                      color: AppColors.onSurfaceMuted,
+                      fontSize: 12,
                     ),
                   ),
                 ],
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: pillColor,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: pillTextColor,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ],
@@ -199,197 +584,16 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
     );
   }
 
-  Widget _buildDashboard(List<PantryItem> items) {
-    final expiringSoon = items.where((item) {
-      final days = item.daysUntilExpiry;
-      return days >= 0 && days <= 3;
-    }).length;
-    final categories = <String>[
-      'All',
-      ...(items.map((item) => item.category).toSet().toList()..sort()),
-    ];
-    final visibleItems = _selectedCategory == 'All'
-        ? items
-        : items.where((item) => item.category == _selectedCategory).toList();
-
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
-      children: [
-        const Text(
-          'Good morning,',
-          style: TextStyle(color: Color(0xFF5D6F66), fontSize: 14),
-        ),
-        const SizedBox(height: 3),
-        const Text(
-          'Your pantry',
-          style: TextStyle(
-            color: Color(0xFF20352A),
-            fontSize: 28,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.5,
-          ),
-        ),
-        const SizedBox(height: 17),
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFF1F7A52), Color(0xFF155D3D)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF1F7A52).withAlpha(35),
-                blurRadius: 18,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Stay ahead of waste',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      expiringSoon == 0
-                          ? 'Nothing expires in the next 3 days'
-                          : '$expiringSoon ${expiringSoon == 1 ? 'item' : 'items'} expiring in 3 days',
-                      style: const TextStyle(
-                        color: Color(0xFFD8EBDD),
-                        fontSize: 12,
-                        height: 1.4,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              Container(
-                width: 54,
-                height: 54,
-                decoration: BoxDecoration(
-                  color: Colors.white.withAlpha(28),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.notifications_active_outlined,
-                  color: Colors.white,
-                  size: 25,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 22),
-        Row(
-          children: [
-            PantrySummaryCard(
-              title: 'Pantry items',
-              value: '${items.length}',
-              caption: 'currently tracked',
-              icon: Icons.inventory_2_outlined,
-              color: const Color(0xFF1F7A52),
-            ),
-            const SizedBox(width: 12),
-            PantrySummaryCard(
-              title: 'Expiring soon',
-              value: '$expiringSoon',
-              caption: 'within 3 days',
-              icon: Icons.schedule_rounded,
-              color: const Color(0xFFC08A1E),
-            ),
-          ],
-        ),
-        const SizedBox(height: 25),
-        Row(
-          children: [
-            const Expanded(
-              child: Text(
-                'Your items',
-                style: TextStyle(
-                  color: Color(0xFF20352A),
-                  fontSize: 19,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-            TextButton.icon(
-              onPressed: widget.onAddItem ?? _showAddItemOptions,
-              icon: const Icon(Icons.add, size: 18),
-              label: const Text('Add item'),
-              style: TextButton.styleFrom(
-                foregroundColor: const Color(0xFF1F7A52),
-                textStyle: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 5),
-        SizedBox(
-          height: 38,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: categories.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 8),
-            itemBuilder: (context, index) {
-              final category = categories[index];
-              return ChoiceChip(
-                label: Text(category),
-                selected: category == _selectedCategory,
-                onSelected: (selected) {
-                  if (selected) setState(() => _selectedCategory = category);
-                },
-                selectedColor: const Color(0xFF1F7A52),
-                backgroundColor: Colors.white,
-                labelStyle: TextStyle(
-                  color: category == _selectedCategory
-                      ? Colors.white
-                      : const Color(0xFF5D6F66),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-                side: BorderSide(
-                  color: category == _selectedCategory
-                      ? const Color(0xFF1F7A52)
-                      : const Color(0xFFDFE7E2),
-                ),
-                showCheckmark: false,
-                padding: const EdgeInsets.symmetric(horizontal: 5),
-              );
-            },
-          ),
-        ),
-        const SizedBox(height: 13),
-        if (visibleItems.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 30),
-            child: Text(
-              'No pantry items found in this category.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Color(0xFF5D6F66)),
-            ),
-          )
-        else
-          ...visibleItems.map(
-            (item) => Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: PantryItemTile(item: item),
-            ),
-          ),
-      ],
-    );
+  Future<void> _markUsed(PantryItem item) async {
+    try {
+      final repository =
+          widget.supabaseRepository ?? PantryRepository.supabase();
+      await repository.deleteItem(item.id);
+      _reloadItems();
+      _showMessage('Marked "${item.name}" as used.');
+    } catch (e) {
+      _showMessage('Could not mark "${item.name}" as used. Check your connection and try again.');
+    }
   }
 
   void _showMessage(String message) {
@@ -401,7 +605,7 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
   void _showAddItemOptions() {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFFF3F6F4),
+      backgroundColor: AppColors.background,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -443,7 +647,7 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
   void _showManualEntry() {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFFF3F6F4),
+      backgroundColor: AppColors.background,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -468,18 +672,22 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
       ),
     );
   }
+}
 
-  Future<List<PantryItem>> _fetchItems() {
-    if (!widget.isAuthenticated) {
-      return Future.error(StateError('Sign in to view your pantry items.'));
-    }
+class _EmptyNote extends StatelessWidget {
+  const _EmptyNote({required this.text});
 
-    final repository = widget.supabaseRepository ?? PantryRepository.supabase();
-    return repository.fetchItems();
-  }
+  final String text;
 
-  void _reloadItems() {
-    setState(() => _itemsFuture = _fetchItems());
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: Text(
+        text,
+        style: const TextStyle(color: AppColors.onSurfaceMuted, fontSize: 13),
+      ),
+    );
   }
 }
 
@@ -499,7 +707,7 @@ class _LoadError extends StatelessWidget {
           children: [
             const Icon(
               Icons.cloud_off_outlined,
-              color: Color(0xFFB3352F),
+              color: AppColors.overdue,
               size: 38,
             ),
             const SizedBox(height: 12),
@@ -511,7 +719,10 @@ class _LoadError extends StatelessWidget {
             Text(
               message,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Color(0xFF5D6F66), fontSize: 12),
+              style: const TextStyle(
+                color: AppColors.onSurfaceMuted,
+                fontSize: 12,
+              ),
             ),
             const SizedBox(height: 16),
             OutlinedButton.icon(

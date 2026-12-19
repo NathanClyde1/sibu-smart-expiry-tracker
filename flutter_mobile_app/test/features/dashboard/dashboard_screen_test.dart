@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:smart_expiry_guide/features/dashboard/models/manual_pantry_item_draft.dart';
 import 'package:smart_expiry_guide/features/dashboard/models/pantry_item.dart';
 import 'package:smart_expiry_guide/features/dashboard/screens/dashboard_screen.dart';
 import 'package:smart_expiry_guide/features/dashboard/services/pantry_repository.dart';
@@ -12,28 +13,34 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(
-      const MaterialApp(home: DashboardScreen(isAuthenticated: false)),
+      const MaterialApp(
+        home: DashboardScreen(
+          isAuthenticated: true,
+          supabaseRepository: _FakePantryRepository(),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.text('Your pantry'), findsOneWidget);
+    expect(find.text('Today in Sibu'), findsOneWidget);
+    expect(find.text('Add food'), findsOneWidget);
   });
 
-  testWidgets('dashboard add action opens photo and manual-entry options', (
+  testWidgets('hero add action opens photo and manual-entry options', (
     tester,
   ) async {
     await tester.pumpWidget(
-      const MaterialApp(home: DashboardScreen(isAuthenticated: false)),
+      const MaterialApp(
+        home: DashboardScreen(
+          isAuthenticated: true,
+          supabaseRepository: _FakePantryRepository(),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(
-      find.text('Add item'),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(find.text('Add item'));
+    await tester.tap(find.text('Add food'));
     await tester.pumpAndSettle();
 
     expect(find.text('Take Photo'), findsOneWidget);
@@ -41,9 +48,7 @@ void main() {
     expect(find.text('Manual Entry'), findsOneWidget);
   });
 
-  testWidgets('selects preview or Supabase data based on authentication', (
-    tester,
-  ) async {
+  testWidgets('selects Supabase data only when authenticated', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: DashboardScreen(
@@ -53,16 +58,16 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Preview version'), findsOneWidget);
-    expect(find.byType(Switch), findsNothing);
-
-    final verticalScroll = find.byType(Scrollable).first;
-    await tester.scrollUntilVisible(
-      find.text('Avocado'),
-      200,
-      scrollable: verticalScroll,
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Icon &&
+            widget.icon == Icons.cloud_off_outlined &&
+            widget.size == 20,
+      ),
+      findsOneWidget,
     );
-    expect(find.text('Avocado'), findsOneWidget);
+    expect(find.text('Could not load pantry items'), findsOneWidget);
 
     await tester.pumpWidget(
       const MaterialApp(
@@ -73,7 +78,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Account pantry'), findsOneWidget);
+    expect(find.byIcon(Icons.cloud_done_rounded), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Connected item'),
       200,
@@ -90,13 +95,15 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Preview version'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Avocado'),
-      200,
-      scrollable: find.byType(Scrollable).first,
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Icon &&
+            widget.icon == Icons.cloud_off_outlined &&
+            widget.size == 20,
+      ),
+      findsOneWidget,
     );
-    expect(find.text('Avocado'), findsOneWidget);
   });
 }
 
@@ -113,4 +120,10 @@ class _FakePantryRepository implements PantryRepository {
           quantity: 1,
         ),
       ];
+
+  @override
+  Future<void> addItem(ManualPantryItemDraft draft) async {}
+
+  @override
+  Future<void> deleteItem(String id) async {}
 }

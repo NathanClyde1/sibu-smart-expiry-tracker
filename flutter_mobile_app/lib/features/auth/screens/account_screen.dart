@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/theme.dart';
 import '../services/auth_service.dart';
 
 class AccountScreen extends StatefulWidget {
@@ -60,7 +61,7 @@ class _AccountScreenState extends State<AccountScreen> {
             adminCheck: _adminCheck,
           ),
           const SizedBox(height: 16),
-          const _SoonCard(),
+          const _AccountStatusCard(),
           if (_error != null) ...[
             const SizedBox(height: 16),
             Text(
@@ -69,13 +70,41 @@ class _AccountScreenState extends State<AccountScreen> {
             ),
           ],
           const SizedBox(height: 24),
-          OutlinedButton.icon(
-            onPressed: _busy ? null : _signOut,
-            icon: const Icon(Icons.logout, size: 18),
-            label: Text(_busy ? 'Signing out…' : 'Sign out'),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size.fromHeight(50),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          Container(
+            width: double.infinity,
+            height: 50,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              boxShadow: cardShadow,
+            ),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: _busy ? null : _signOut,
+                borderRadius: BorderRadius.circular(12),
+                child: Center(
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(
+                        Icons.logout,
+                        size: 18,
+                        color: Color(0xFF8F2A25),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        _busy ? 'Signing out…' : 'Sign out',
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF8F2A25),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
         ],
@@ -101,8 +130,8 @@ class _ProfileCard extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFDFE7E2)),
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: cardShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -192,33 +221,84 @@ class _Chip extends StatelessWidget {
   }
 }
 
-class _SoonCard extends StatelessWidget {
-  const _SoonCard();
+class _AccountStatusCard extends StatelessWidget {
+  const _AccountStatusCard();
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: const Color(0xFFF7FAF8),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFDFE7E2)),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: cardShadow,
       ),
       child: const Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Coming with your pantry',
+            'Account status',
             style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
           ),
-          SizedBox(height: 8),
-          Text(
-            'Expiry tracking, offline inventory and the Sibu recycling map will appear here once '
-            'those modules ship. Your account already syncs with the council directory.',
-            style: TextStyle(fontSize: 13, height: 1.5, color: Color(0xFF5D6F66)),
+          SizedBox(height: 14),
+          _StatusRow(
+            icon: Icons.location_on_outlined,
+            label: 'Region',
+            value: 'Sibu, Sarawak',
+          ),
+          SizedBox(height: 12),
+          _StatusRow(
+            icon: Icons.cloud_done_rounded,
+            label: 'Cloud sync',
+            value: 'Connected',
           ),
         ],
       ),
+    );
+  }
+}
+
+class _StatusRow extends StatelessWidget {
+  const _StatusRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 32,
+          height: 32,
+          decoration: const BoxDecoration(
+            color: Color(0xFFE6F2EB),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon, size: 16, color: const Color(0xFF1A6B48)),
+        ),
+        const SizedBox(width: 12),
+        Text(
+          '$label:',
+          style: const TextStyle(fontSize: 13, color: Color(0xFF5D6F66)),
+        ),
+        const SizedBox(width: 4),
+        Expanded(
+          child: Text(
+            value,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF20352A),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

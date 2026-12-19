@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
 
-/// Bordered surface used by every feature screen.
+import '../theme.dart';
+
+/// Shadowed surface used by every feature screen.
 ///
 /// Lives in `core/` so four developers do not invent four card styles. Treat it
 /// as read-only: if a screen needs a different surface, pass a different
 /// [padding] rather than copying the decoration.
+///
+/// SibuPantry surface layering: pure white cards with a soft drop shadow rest
+/// on the warm off-white app background — borderless, no hairlines.
 class SurfaceCard extends StatelessWidget {
   const SurfaceCard({
     super.key,
@@ -22,7 +27,7 @@ class SurfaceCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFDFE7E2)),
+        boxShadow: cardShadow,
       ),
       child: child,
     );

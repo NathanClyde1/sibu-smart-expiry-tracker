@@ -10,6 +10,8 @@ abstract interface class PantryRepository {
 
   Future<void> addItem(ManualPantryItemDraft draft);
 
+  Future<void> deleteItem(String id);
+
   factory PantryRepository.supabase() = _SupabasePantryRepository;
 }
 
@@ -82,5 +84,15 @@ class _SupabasePantryRepository implements PantryRepository {
       'quantity': draft.quantity,
       'status': 'active',
     });
+  }
+
+  @override
+  Future<void> deleteItem(String id) async {
+    final client = Supabase.instance.client;
+    final user = client.auth.currentUser;
+    if (user == null) {
+      throw StateError('A signed-in user is required to modify pantry items.');
+    }
+    await client.from('pantry_items').delete().eq('id', id).eq('user_id', user.id);
   }
 }
