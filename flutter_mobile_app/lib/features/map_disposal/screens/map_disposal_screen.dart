@@ -452,6 +452,28 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
     );
   }
 
+  Widget _shopFilterChip(String? filter, IconData icon, String label) {
+    final selected = _shopFilter == filter;
+    return FilledButton.tonalIcon(
+      onPressed: () => setState(() => _shopFilter = filter),
+      icon: Icon(icon, size: 16),
+      label: Text(
+        label,
+        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+      ),
+      style: FilledButton.styleFrom(
+        backgroundColor: selected
+            ? const Color(0xFF1F7A52)
+            : const Color(0xFFE9F2EC),
+        foregroundColor: selected ? Colors.white : const Color(0xFF1F7A52),
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(999),
+        ),
+      ),
+    );
+  }
+
   Widget _buildMap(List<RecyclingCenter> centers, List<CompostingShop> shops) {
     final visibleShops = _shopFilter == null
         ? shops
@@ -898,23 +920,30 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
                       style: TextStyle(fontSize: 13, height: 1.4, color: Color(0xFF5D6F66)),
                     ),
                     const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
+                    Row(
                       children: [
-                        OutlinedButton.icon(
-                          onPressed: () => setState(() => _shopFilter = null),
-                          icon: const Icon(Icons.map_outlined),
-                          label: const Text('All mapped shops'),
+                        Expanded(
+                          child: _shopFilterChip(
+                            null,
+                            Icons.map_outlined,
+                            'All shops',
+                          ),
                         ),
-                        OutlinedButton.icon(
-                          onPressed: () => setState(() => _shopFilter = 'Hardware'),
-                          icon: const Icon(Icons.hardware_outlined),
-                          label: const Text('Hardware shops'),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _shopFilterChip(
+                            'Hardware',
+                            Icons.hardware_outlined,
+                            'Hardware',
+                          ),
                         ),
-                        OutlinedButton.icon(
-                          onPressed: () => setState(() => _shopFilter = 'Nursery'),
-                          icon: const Icon(Icons.local_florist_outlined),
-                          label: const Text('Nurseries'),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _shopFilterChip(
+                            'Nursery',
+                            Icons.local_florist_outlined,
+                            'Nurseries',
+                          ),
                         ),
                       ],
                     ),
