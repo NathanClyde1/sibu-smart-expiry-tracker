@@ -30,22 +30,61 @@ class SyncAlertsScreen extends StatelessWidget {
                 SwitchListTile(
                   value: true,
                   onChanged: null,
-                  title: Text('3 days before expiry'),
+                  activeTrackColor: Color(0xFF1F7A52),
+                  activeColor: Colors.white,
+                  inactiveTrackColor: Color(0xFFE3E9E5),
+                  inactiveThumbColor: Colors.white,
+                  title: Text(
+                    '3 days before expiry',
+                    style: TextStyle(
+                      color: Color(0xFF20352A),
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                   subtitle: Text('A reminder while there is still time to cook it'),
                 ),
                 Divider(height: 1, color: Color(0xFFDFE7E2)),
                 SwitchListTile(
                   value: true,
                   onChanged: null,
-                  title: Text('1 day before expiry'),
+                  activeTrackColor: Color(0xFF1F7A52),
+                  activeColor: Colors.white,
+                  inactiveTrackColor: Color(0xFFE3E9E5),
+                  inactiveThumbColor: Colors.white,
+                  title: Text(
+                    '1 day before expiry',
+                    style: TextStyle(
+                      color: Color(0xFF20352A),
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                   subtitle: Text('Last call before it becomes waste'),
                 ),
                 Divider(height: 1, color: Color(0xFFDFE7E2)),
                 SwitchListTile(
                   value: false,
                   onChanged: null,
-                  title: Text('Weekly waste summary'),
-                  subtitle: Text('Not built yet'),
+                  activeTrackColor: Color(0xFF1F7A52),
+                  activeColor: Colors.white,
+                  inactiveTrackColor: Color(0xFFE3E9E5),
+                  inactiveThumbColor: Colors.white,
+                  title: Row(
+                    children: [
+                      Text(
+                        'Weekly waste summary',
+                        style: TextStyle(
+                          color: Color(0xFF20352A),
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      SizedBox(width: 8),
+                      _ComingSoonBadge(),
+                    ],
+                  ),
+                  subtitle: Text('A short digest of what your household throws out'),
                 ),
               ],
             ),
@@ -76,6 +115,30 @@ class SyncAlertsScreen extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Subtle rounded badge marking a settings row as not yet available.
+class _ComingSoonBadge extends StatelessWidget {
+  const _ComingSoonBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: Color(0xFFF1F5EF),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: const Text(
+        'Coming soon',
+        style: TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w700,
+          color: Color(0xFF5D6F66),
+        ),
       ),
     );
   }
