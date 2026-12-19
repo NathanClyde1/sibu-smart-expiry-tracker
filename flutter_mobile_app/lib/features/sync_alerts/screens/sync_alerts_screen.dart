@@ -93,30 +93,7 @@ class SyncAlertsScreen extends StatelessWidget {
             ),
           ),
           SizedBox(height: 16),
-          SurfaceCard(
-            child: Row(
-              children: [
-                Icon(Icons.cloud_done_outlined, size: 22, color: Color(0xFF1F7A52)),
-                SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Not syncing yet',
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        'Offline cache and background refresh land with this feature.',
-                        style: TextStyle(fontSize: 12.5, color: Color(0xFF5D6F66)),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
+          _NotSyncingCard(),
         ],
       ),
     );
@@ -142,6 +119,51 @@ class _ComingSoonBadge extends StatelessWidget {
           fontWeight: FontWeight.w700,
           color: Color(0xFF5D6F66),
         ),
+      ),
+    );
+  }
+}
+
+/// Placeholder until offline cache + background sync land.
+class _NotSyncingCard extends StatelessWidget {
+  const _NotSyncingCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return SurfaceCard(
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: const BoxDecoration(
+              color: Color(0xFFF1F5EF),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.cloud_off_outlined,
+              size: 20,
+              color: Color(0xFF5D6F66),
+            ),
+          ),
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Not syncing yet',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                ),
+                SizedBox(height: 2),
+                Text(
+                  'Background sync is coming soon. Your reminders are saved on this device.',
+                  style: TextStyle(fontSize: 12.5, color: Color(0xFF5D6F66)),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
