@@ -58,7 +58,15 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Sign in required'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Icon &&
+            widget.icon == Icons.cloud_off_outlined &&
+            widget.size == 20,
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Could not load pantry items'), findsOneWidget);
 
     await tester.pumpWidget(
@@ -70,7 +78,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Account pantry'), findsOneWidget);
+    expect(find.byIcon(Icons.cloud_done_rounded), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Connected item'),
       200,
@@ -87,7 +95,15 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Sign in required'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Icon &&
+            widget.icon == Icons.cloud_off_outlined &&
+            widget.size == 20,
+      ),
+      findsOneWidget,
+    );
   });
 }
 

@@ -74,7 +74,6 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
         child: Column(
           children: [
             _buildHeader(),
-            _buildDataSourceStatus(),
             Expanded(
               child: FutureBuilder<List<PantryItem>>(
                 future: _itemsFuture,
@@ -105,7 +104,7 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
 
   Widget _buildHeader() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 12, 12),
+      padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
       child: Row(
         children: [
           Container(
@@ -143,6 +142,23 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
               ],
             ),
           ),
+          Tooltip(
+            message: widget.isAuthenticated
+                ? 'Pantry synced with Supabase'
+                : 'Sign in to sync your pantry',
+            child: Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Icon(
+                widget.isAuthenticated
+                    ? Icons.cloud_done_rounded
+                    : Icons.cloud_off_outlined,
+                size: 20,
+                color: widget.isAuthenticated
+                    ? AppColors.brandGreen
+                    : AppColors.onSurfaceMuted,
+              ),
+            ),
+          ),
           IconButton(
             tooltip: 'Notifications',
             onPressed:
@@ -164,61 +180,6 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
     );
   }
 
-  Widget _buildDataSourceStatus() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: cardShadow,
-        ),
-        child: Row(
-          children: [
-            Icon(
-              widget.isAuthenticated
-                  ? Icons.cloud_outlined
-                  : Icons.lock_outline_rounded,
-              color: widget.isAuthenticated
-                  ? AppColors.brandGreen
-                  : AppColors.warning,
-              size: 21,
-            ),
-            const SizedBox(width: 11),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    widget.isAuthenticated
-                        ? 'Account pantry'
-                        : 'Sign in required',
-                    style: const TextStyle(
-                      color: AppColors.onSurfaceStrong,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    widget.isAuthenticated
-                        ? 'Reading your Supabase pantry'
-                        : 'Sign in to view your saved pantry items',
-                    style: const TextStyle(
-                      color: AppColors.onSurfaceMuted,
-                      fontSize: 11,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _buildDashboard(List<PantryItem> items) {
     final useToday = items.where((item) => item.daysUntilExpiry <= 0).toList();
     final thisWeek = items
@@ -230,7 +191,7 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
         .length;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
       children: [
         _buildHero(items),
         const SizedBox(height: 16),
