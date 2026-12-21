@@ -4,6 +4,7 @@ import '../../../core/food_categories.dart';
 import '../../../core/theme.dart';
 import '../../../core/widgets/surface_card.dart';
 import '../models/pantry_item.dart';
+import '../../../core/notifications/expiry_notification_service.dart';
 import '../services/pantry_repository.dart';
 import '../widgets/add_item_options_sheet.dart';
 import 'camera_capture_screen.dart';
@@ -610,6 +611,7 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
       final repository =
           widget.supabaseRepository ?? PantryRepository.supabase();
       await repository.deleteItem(item.id);
+      await ExpiryNotificationService.instance.cancelForItem(item.id);
       _reloadItems();
       _showMessage('Marked "${item.name}" as used.');
     } catch (e) {
@@ -643,6 +645,7 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
       final repository =
           widget.supabaseRepository ?? PantryRepository.supabase();
       await repository.deleteItem(item.id);
+      await ExpiryNotificationService.instance.cancelForItem(item.id);
       if (!mounted) return;
       _reloadItems();
       _showMessage('Deleted "${item.name}".');
@@ -716,11 +719,18 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
           try {
             final repository =
                 widget.supabaseRepository ?? PantryRepository.supabase();
+            final String itemId;
             if (item == null) {
-              await repository.addItem(draft);
+              itemId = await repository.addItem(draft);
             } else {
               await repository.updateItem(item.id, draft);
+              itemId = item.id;
             }
+            await ExpiryNotificationService.instance.scheduleForItem(
+              itemId: itemId,
+              itemName: draft.name,
+              expiryDate: draft.expiryDate,
+            );
           } catch (e) {
             if (!mounted) return;
             ScaffoldMessenger.of(

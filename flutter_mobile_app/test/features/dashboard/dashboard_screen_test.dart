@@ -220,7 +220,7 @@ class _FakePantryRepository implements PantryRepository {
   ];
 
   @override
-  Future<void> addItem(ManualPantryItemDraft draft) async {}
+  Future<String> addItem(ManualPantryItemDraft draft) async => "fake-item-id";
 
   @override
   Future<void> updateItem(String id, ManualPantryItemDraft draft) async {}
@@ -253,8 +253,9 @@ class _RecordingPantryRepository implements PantryRepository {
   }
 
   @override
-  Future<void> addItem(ManualPantryItemDraft draft) async {
+  Future<String> addItem(ManualPantryItemDraft draft) async {
     addCount++;
+    return 'fake-item-id';
   }
 
   @override

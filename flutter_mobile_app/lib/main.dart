@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/config.dart';
+import 'core/notifications/expiry_notification_service.dart';
 import 'core/theme.dart';
 import 'features/auth/screens/login_screen.dart';
 import 'features/auth/services/auth_service.dart';
@@ -16,6 +17,8 @@ Future<void> main() async {
     url: supabaseUrl,
     publishableKey: supabaseAnonKey,
   );
+
+  await ExpiryNotificationService.instance.initialize();
 
   runApp(const SmartExpiryApp());
 }

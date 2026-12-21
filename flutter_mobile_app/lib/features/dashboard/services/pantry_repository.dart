@@ -8,7 +8,8 @@ import '../models/pantry_item.dart';
 abstract interface class PantryRepository {
   Future<List<PantryItem>> fetchItems();
 
-  Future<void> addItem(ManualPantryItemDraft draft);
+  /// Returns the id of the newly created item.
+  Future<String> addItem(ManualPantryItemDraft draft);
 
   Future<void> updateItem(String id, ManualPantryItemDraft draft);
 
@@ -69,7 +70,7 @@ class _SupabasePantryRepository implements PantryRepository {
   }
 
   @override
-  Future<void> addItem(ManualPantryItemDraft draft) async {
+  Future<String> addItem(ManualPantryItemDraft draft) async {
     final client = Supabase.instance.client;
     final user = client.auth.currentUser;
     if (user == null) {
@@ -82,14 +83,19 @@ class _SupabasePantryRepository implements PantryRepository {
         '${expiry.month.toString().padLeft(2, '0')}-'
         '${expiry.day.toString().padLeft(2, '0')}';
 
-    await client.from('pantry_items').insert({
-      'user_id': user.id,
-      'item_name': draft.name,
-      'category': draft.category,
-      'expiry_date': expiryDate,
-      'quantity': draft.quantity,
-      'status': 'active',
-    });
+    final row = await client
+        .from('pantry_items')
+        .insert({
+          'user_id': user.id,
+          'item_name': draft.name,
+          'category': draft.category,
+          'expiry_date': expiryDate,
+          'quantity': draft.quantity,
+          'status': 'active',
+        })
+        .select('id')
+        .single();
+    return row['id'] as String;
   }
 
   @override
