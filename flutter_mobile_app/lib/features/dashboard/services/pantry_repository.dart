@@ -1,10 +1,17 @@
+import 'dart:convert';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/offline/pantry_local_db.dart';
 import '../models/manual_pantry_item_draft.dart';
 import '../models/pantry_item.dart';
 
-/// Dashboard-owned data access: Supabase reads and writes are scoped to the
-/// signed-in user (RLS enforces the same on the server side).
+/// Dashboard-owned data access with an offline-first SQLite layer.
+///
+/// Reads: Supabase when reachable; otherwise the last synced SQLite snapshot.
+/// Writes: go straight to Supabase when reachable. When offline they are
+/// applied to the local cache and queued in `pending_ops`, then replayed on
+/// the next successful load (the brief's pending → synced flow).
 abstract interface class PantryRepository {
   Future<List<PantryItem>> fetchItems();
 
@@ -25,6 +32,21 @@ abstract interface class PantryRepository {
 const int archiveGraceDays = 3;
 
 class _SupabasePantryRepository implements PantryRepository {
+  PantryLocalDb get _local => PantryLocalDb.instance;
+
+  String _formatDate(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-'
+      '${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
+
+  Map<String, dynamic> _payloadFor(ManualPantryItemDraft draft) => {
+        'item_name': draft.name,
+        'category': draft.category,
+        'expiry_date': _formatDate(draft.expiryDate),
+        'quantity': draft.quantity,
+        'status': 'active',
+      };
+
   @override
   Future<List<PantryItem>> fetchItems() async {
     final client = Supabase.instance.client;
@@ -34,32 +56,98 @@ class _SupabasePantryRepository implements PantryRepository {
     }
 
     try {
+      // Replay any writes queued while offline, then refresh from the cloud.
+      await _flushPendingOps(client, user.id);
       await _archiveExpiredItems(client, user.id);
-    } catch (_) {
-      // A failed sweep must not block loading the pantry; it retries next time.
+      final rows = await _selectRemote(client, user.id);
+      final mapped = rows.map(PantryItem.fromSupabaseRow).toList();
+      await _local.replaceCache(rows);
+      return mapped;
+    } on Exception catch (e) {
+      if (!_isNetworkError(e)) rethrow;
+      return _readCachedItems();
     }
-
-    final rows = await client
-        .from('pantry_items')
-        .select('id, item_name, expiry_date, category, quantity')
-        .eq('user_id', user.id)
-        .eq('status', 'active')
-        .order('expiry_date');
-
-    return rows.map(PantryItem.fromSupabaseRow).toList(growable: false);
   }
 
-  Future<void> _archiveExpiredItems(
+  Future<List<PantryItem>> _readCachedItems() async {
+    final rows = await _local.readCache();
+    return rows
+        .where((row) => row['status'] == 'active')
+        .map(PantryItem.fromSupabaseRow)
+        .toList();
+  }
+
+  Future<List<Map<String, dynamic>>> _selectRemote(
     SupabaseClient client,
     String userId,
   ) async {
-    final cutoff = DateTime.now().subtract(
-      const Duration(days: archiveGraceDays),
-    );
-    final cutoffDate =
-        '${cutoff.year.toString().padLeft(4, '0')}-'
-        '${cutoff.month.toString().padLeft(2, '0')}-'
-        '${cutoff.day.toString().padLeft(2, '0')}';
+    final rows = await client
+        .from('pantry_items')
+        .select('id, item_name, expiry_date, category, quantity, status')
+        .eq('user_id', userId)
+        .eq('status', 'active')
+        .order('expiry_date');
+    return rows.cast<Map<String, dynamic>>();
+  }
+
+  Future<void> _flushPendingOps(SupabaseClient client, String userId) async {
+    final ops = await _local.readPendingOps();
+    if (ops.isEmpty) return;
+
+    for (final op in ops) {
+      final kind = op['op'] as String;
+      final itemId = op['item_id'] as String;
+      try {
+        switch (kind) {
+          case 'insert':
+            final payload = _decodePayload(op['payload']);
+            await client.from('pantry_items').insert({
+              'id': itemId,
+              'user_id': userId,
+              ...payload,
+            });
+          case 'update':
+            final payload = _decodePayload(op['payload']);
+            await client
+                .from('pantry_items')
+                .update(payload)
+                .eq('id', itemId)
+                .eq('user_id', userId);
+          case 'delete':
+            await client
+                .from('pantry_items')
+                .delete()
+                .eq('id', itemId)
+                .eq('user_id', userId);
+        }
+      } on Exception {
+        // Still unreachable or a server-side rejection: leave the queue
+        // intact and retry on the next load.
+        return;
+      }
+    }
+    await _local.clearPendingOps();
+  }
+
+  Map<String, dynamic> _decodePayload(Object? raw) {
+    if (raw is! String || raw.isEmpty) return {};
+    final decoded = jsonDecode(raw);
+    return decoded is Map ? Map<String, dynamic>.from(decoded) : {};
+  }
+
+  bool _isNetworkError(Object error) {
+    final message = error.toString().toLowerCase();
+    return message.contains('socketexception') ||
+        message.contains('failed host lookup') ||
+        message.contains('clientexception') ||
+        message.contains('timeoutexception') ||
+        (error is PostgrestException && error.code == null);
+  }
+
+  Future<void> _archiveExpiredItems(SupabaseClient client, String userId) async {
+    final cutoff =
+        DateTime.now().subtract(const Duration(days: archiveGraceDays));
+    final cutoffDate = _formatDate(cutoff);
 
     await client
         .from('pantry_items')
@@ -77,25 +165,26 @@ class _SupabasePantryRepository implements PantryRepository {
       throw StateError('A signed-in user is required to add pantry items.');
     }
 
-    final expiry = draft.expiryDate;
-    final expiryDate =
-        '${expiry.year.toString().padLeft(4, '0')}-'
-        '${expiry.month.toString().padLeft(2, '0')}-'
-        '${expiry.day.toString().padLeft(2, '0')}';
-
-    final row = await client
-        .from('pantry_items')
-        .insert({
-          'user_id': user.id,
-          'item_name': draft.name,
-          'category': draft.category,
-          'expiry_date': expiryDate,
-          'quantity': draft.quantity,
-          'status': 'active',
-        })
-        .select('id')
-        .single();
-    return row['id'] as String;
+    final payload = _payloadFor(draft);
+    try {
+      final row = await client
+          .from('pantry_items')
+          .insert({'user_id': user.id, ...payload})
+          .select('id')
+          .single();
+      return row['id'] as String;
+    } on Exception catch (e) {
+      if (!_isNetworkError(e)) rethrow;
+      // Offline: queue the insert and show it from the local cache.
+      final localId = 'local-${DateTime.now().microsecondsSinceEpoch}';
+      await _local.upsertCacheRow({
+        'id': localId,
+        ...payload,
+        'sync_status': 'pending',
+      });
+      await _local.enqueueOp('insert', localId, payload: payload);
+      return localId;
+    }
   }
 
   @override
@@ -106,22 +195,18 @@ class _SupabasePantryRepository implements PantryRepository {
       throw StateError('A signed-in user is required to modify pantry items.');
     }
 
-    final expiry = draft.expiryDate;
-    final expiryDate =
-        '${expiry.year.toString().padLeft(4, '0')}-'
-        '${expiry.month.toString().padLeft(2, '0')}-'
-        '${expiry.day.toString().padLeft(2, '0')}';
-
-    await client
-        .from('pantry_items')
-        .update({
-          'item_name': draft.name,
-          'category': draft.category,
-          'expiry_date': expiryDate,
-          'quantity': draft.quantity,
-        })
-        .eq('id', id)
-        .eq('user_id', user.id);
+    final payload = _payloadFor(draft);
+    try {
+      await client
+          .from('pantry_items')
+          .update(payload)
+          .eq('id', id)
+          .eq('user_id', user.id);
+    } on Exception catch (e) {
+      if (!_isNetworkError(e)) rethrow;
+      await _local.upsertCacheRow({'id': id, ...payload, 'sync_status': 'pending'});
+      await _local.enqueueOp('update', id, payload: payload);
+    }
   }
 
   @override
@@ -131,10 +216,13 @@ class _SupabasePantryRepository implements PantryRepository {
     if (user == null) {
       throw StateError('A signed-in user is required to modify pantry items.');
     }
-    await client
-        .from('pantry_items')
-        .delete()
-        .eq('id', id)
-        .eq('user_id', user.id);
+
+    try {
+      await client.from('pantry_items').delete().eq('id', id).eq('user_id', user.id);
+    } on Exception catch (e) {
+      if (!_isNetworkError(e)) rethrow;
+      await _local.removeCacheRow(id);
+      await _local.enqueueOp('delete', id);
+    }
   }
 }
