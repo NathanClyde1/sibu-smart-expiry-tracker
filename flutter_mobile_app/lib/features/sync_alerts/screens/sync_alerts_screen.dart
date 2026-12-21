@@ -1,18 +1,64 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/notifications/expiry_notification_service.dart';
 import '../../../core/widgets/surface_card.dart';
+import '../../dashboard/services/pantry_repository.dart';
 
-/// Owner: Sync & alerts developer (`feature/sync-alerts-*`).
-///
-/// TODO(alerts): schedule local notifications 3 days and 1 day before
-/// `pantry_items.expiry_date`, persist the toggles locally, and show real sync
-/// state instead of the placeholder text. Keep the class name and const
-/// constructor.
-class SyncAlertsScreen extends StatelessWidget {
+/// Reminder settings for pantry expiry alerts. The toggles persist locally
+/// and control which reminder points get scheduled when items are saved.
+class SyncAlertsScreen extends StatefulWidget {
   const SyncAlertsScreen({super.key});
 
   @override
+  State<SyncAlertsScreen> createState() => _SyncAlertsScreenState();
+}
+
+class _SyncAlertsScreenState extends State<SyncAlertsScreen> {
+  final _notifications = ExpiryNotificationService.instance;
+
+  bool? _threeDays;
+  bool? _oneDay;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadToggles();
+  }
+
+  Future<void> _loadToggles() async {
+    final three = await _notifications.threeDaysEnabled;
+    final one = await _notifications.oneDayEnabled;
+    if (!mounted) return;
+    setState(() {
+      _threeDays = three;
+      _oneDay = one;
+    });
+  }
+
+  Future<void> _applyToggles() async {
+    await _notifications.setThreeDaysEnabled(_threeDays ?? true);
+    await _notifications.setOneDayEnabled(_oneDay ?? true);
+    // Turning a reminder point back on reschedules it for every active item.
+    if ((_threeDays ?? true) || (_oneDay ?? true)) {
+      try {
+        final items = await PantryRepository.supabase().fetchItems();
+        for (final item in items) {
+          await _notifications.scheduleForItem(
+            itemId: item.id,
+            itemName: item.name,
+            expiryDate: item.expiryDate,
+          );
+        }
+      } catch (_) {
+        // Offline or fetch failure: items reschedule on next save instead.
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final three = _threeDays;
+    final one = _oneDay;
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -22,19 +68,24 @@ class SyncAlertsScreen extends StatelessWidget {
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-        children: const [
+        children: [
           SurfaceCard(
             padding: EdgeInsets.zero,
             child: Column(
               children: [
                 SwitchListTile(
-                  value: true,
-                  onChanged: null,
-                  activeTrackColor: Color(0xFF1F7A52),
+                  value: three ?? true,
+                  onChanged: three == null
+                      ? null
+                      : (value) {
+                          setState(() => _threeDays = value);
+                          _applyToggles();
+                        },
+                  activeTrackColor: const Color(0xFF1F7A52),
                   activeColor: Colors.white,
-                  inactiveTrackColor: Color(0xFFE3E9E5),
+                  inactiveTrackColor: const Color(0xFFE3E9E5),
                   inactiveThumbColor: Colors.white,
-                  title: Text(
+                  title: const Text(
                     '3 days before expiry',
                     style: TextStyle(
                       color: Color(0xFF20352A),
@@ -42,17 +93,24 @@ class SyncAlertsScreen extends StatelessWidget {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  subtitle: Text('A reminder while there is still time to cook it'),
+                  subtitle: const Text(
+                    'A reminder while there is still time to use it',
+                  ),
                 ),
-                Divider(height: 1, color: Color(0xFFDFE7E2)),
+                const Divider(height: 1, color: Color(0xFFDFE7E2)),
                 SwitchListTile(
-                  value: true,
-                  onChanged: null,
-                  activeTrackColor: Color(0xFF1F7A52),
+                  value: one ?? true,
+                  onChanged: one == null
+                      ? null
+                      : (value) {
+                          setState(() => _oneDay = value);
+                          _applyToggles();
+                        },
+                  activeTrackColor: const Color(0xFF1F7A52),
                   activeColor: Colors.white,
-                  inactiveTrackColor: Color(0xFFE3E9E5),
+                  inactiveTrackColor: const Color(0xFFE3E9E5),
                   inactiveThumbColor: Colors.white,
-                  title: Text(
+                  title: const Text(
                     '1 day before expiry',
                     style: TextStyle(
                       color: Color(0xFF20352A),
@@ -60,10 +118,10 @@ class SyncAlertsScreen extends StatelessWidget {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  subtitle: Text('Last call before it becomes waste'),
+                  subtitle: const Text('Last call before it becomes waste'),
                 ),
-                Divider(height: 1, color: Color(0xFFDFE7E2)),
-                SwitchListTile(
+                const Divider(height: 1, color: Color(0xFFDFE7E2)),
+                const SwitchListTile(
                   value: false,
                   onChanged: null,
                   activeTrackColor: Color(0xFF1F7A52),
@@ -87,13 +145,15 @@ class SyncAlertsScreen extends StatelessWidget {
                       _ComingSoonBadge(),
                     ],
                   ),
-                  subtitle: Text('A short digest of what your household throws out'),
+                  subtitle: Text(
+                    'A short digest of what your household throws out',
+                  ),
                 ),
               ],
             ),
           ),
-          SizedBox(height: 16),
-          _SyncStatusCard(),
+          const SizedBox(height: 16),
+          const _SyncStatusCard(),
         ],
       ),
     );
@@ -109,7 +169,7 @@ class _ComingSoonBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-        color: Color(0xFFF1F5EF),
+        color: const Color(0xFFF1F5EF),
         borderRadius: BorderRadius.circular(999),
       ),
       child: const Text(
@@ -124,41 +184,32 @@ class _ComingSoonBadge extends StatelessWidget {
   }
 }
 
-/// Sync state note: pantry data syncs with Supabase; reminder schedules
-/// themselves are stored locally until background refresh lands.
+/// Sync + reminders state note for the signed-in household.
 class _SyncStatusCard extends StatelessWidget {
   const _SyncStatusCard();
 
   @override
   Widget build(BuildContext context) {
-    return SurfaceCard(
+    return const SurfaceCard(
       child: Row(
         children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: const BoxDecoration(
-              color: Color(0xFFE6F2EB),
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.cloud_done_rounded,
-              size: 20,
-              color: Color(0xFF1F7A52),
-            ),
+          Icon(
+            Icons.notifications_active_outlined,
+            size: 22,
+            color: Color(0xFF1F7A52),
           ),
-          const SizedBox(width: 12),
-          const Expanded(
+          SizedBox(width: 12),
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Cloud sync: Connected',
+                  'Expiry reminders on',
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
                 ),
                 SizedBox(height: 2),
                 Text(
-                  'Your pantry syncs with Supabase. Reminder schedules are stored on this device.',
+                  'Reminders are scheduled on this device when you save an item. Pantry data syncs with Supabase.',
                   style: TextStyle(fontSize: 12.5, color: Color(0xFF5D6F66)),
                 ),
               ],

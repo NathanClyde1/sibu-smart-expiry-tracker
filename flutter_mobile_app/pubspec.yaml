@@ -20,6 +20,9 @@ dependencies:
   url_launcher: ^6.3.3
   flutter_map: ^8.4.0
   geolocator: ^14.0.2
+  flutter_local_notifications: ^17.0.0
+  timezone: ^0.9.4
+  shared_preferences: ^2.3.0
   latlong2: ^0.10.1
   # Design system fonts (SibuPantry / Stitch export). Fetched at runtime on
   # first launch with a graceful fallback to system fonts when offline.
