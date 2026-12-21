@@ -157,10 +157,22 @@ class _SyncAlertsScreenState extends State<SyncAlertsScreen> {
           const SizedBox(height: 16),
           Center(
             child: TextButton.icon(
-              onPressed: () =>
-                  ExpiryNotificationService.instance.showTestNotification(),
+              onPressed: () async {
+                final error =
+                    await ExpiryNotificationService.instance.showTestNotification();
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      error == null
+                          ? 'Showing a sample reminder now.'
+                          : 'Reminder failed: $error',
+                    ),
+                  ),
+                );
+              },
               icon: const Icon(Icons.science_outlined, size: 18),
-              label: const Text('Preview a reminder (10s)'),
+              label: const Text('Preview a reminder'),
               style: TextButton.styleFrom(
                 foregroundColor: const Color(0xFF5D6F66),
               ),
