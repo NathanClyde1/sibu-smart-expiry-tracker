@@ -64,9 +64,10 @@ class ExpiryNotificationService {
           ?.requestNotificationsPermission();
 
       _initialized = true;
-    } catch (_) {
+    } catch (e) {
       // Plugin unavailable (tests / unsupported platform): stay uninitialized
       // and keep every later call a no-op.
+      lastError = 'Init failed: $e';
     }
   }
 
@@ -168,10 +169,16 @@ class ExpiryNotificationService {
     } catch (_) {}
   }
 
+  /// Errors from initialize()/scheduling, surfaced to the UI for debugging.
+  String? lastError;
+
   /// Demo helper: fires a sample reminder 10 seconds from now so the team can
-  /// show a live notification during presentations.
-  Future<void> showTestNotification() async {
-    if (!_initialized) return;
+  /// show a live notification during presentations. Returns null on success,
+  /// or the error message if scheduling failed.
+  Future<String?> showTestNotification() async {
+    if (!_initialized) {
+      return lastError ?? 'Notification engine is not initialized.';
+    }
     try {
       final when =
           tz.TZDateTime.now(tz.local).add(const Duration(seconds: 10));
@@ -194,6 +201,10 @@ class ExpiryNotificationService {
         uiLocalNotificationDateInterpretation:
             UILocalNotificationDateInterpretation.absoluteTime,
       );
-    } catch (_) {}
+      return null;
+    } catch (e) {
+      lastError = e.toString();
+      return lastError;
+    }
   }
 }
