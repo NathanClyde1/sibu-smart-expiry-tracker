@@ -135,13 +135,13 @@ class _SupabasePantryRepository implements PantryRepository {
     return decoded is Map ? Map<String, dynamic>.from(decoded) : {};
   }
 
+  /// True when the failure means "the cloud is unreachable" rather than "the
+  /// server rejected the request". Genuine PostgREST rejections (validation,
+  /// RLS, auth) arrive as [PostgrestException] with an error code; everything
+  /// else (socket errors, DNS failures, timeouts) is treated as offline.
   bool _isNetworkError(Object error) {
-    final message = error.toString().toLowerCase();
-    return message.contains('socketexception') ||
-        message.contains('failed host lookup') ||
-        message.contains('clientexception') ||
-        message.contains('timeoutexception') ||
-        (error is PostgrestException && error.code == null);
+    if (error is PostgrestException) return error.code == null;
+    return error is Exception;
   }
 
   Future<void> _archiveExpiredItems(SupabaseClient client, String userId) async {
