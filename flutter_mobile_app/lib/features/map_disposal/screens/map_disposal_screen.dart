@@ -196,6 +196,7 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
   }
 
   Future<List<CompostingShop>> _fetchCompostingShops() async {
+    try{
     // Expected backend columns: id, name, address, latitude, longitude,
     // shop_type (Hardware or Nursery), operating_hours, and is_verified.
     final rows = await Supabase.instance.client
@@ -218,6 +219,10 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
         isVerified: row['is_verified'] as bool? ?? false,
       );
     }).toList();
+    } catch (e) {
+      debugPrint('Failed to load composting shops: $e');
+      return [];
+    }
   }
 
   Future<List<DisposalCategory>> _fetchDisposalCategories() async {

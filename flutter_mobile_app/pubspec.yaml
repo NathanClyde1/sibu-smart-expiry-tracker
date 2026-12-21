@@ -16,7 +16,6 @@ dependencies:
   # Dependency versions are tech-lead changes - see README "Native plugins".
   image_picker: ^1.0.0 # pub picks the newest build your Flutter SDK supports
   google_mlkit_text_recognition: ^0.16.0
-  google_maps_flutter: ^2.20.1
   url_launcher: ^6.3.3
   flutter_map: ^8.4.0
   geolocator: ^14.0.2
