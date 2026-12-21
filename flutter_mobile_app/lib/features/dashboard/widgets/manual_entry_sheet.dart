@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../models/manual_pantry_item_draft.dart';
+import '../models/pantry_item.dart';
 
 class ManualEntrySheet extends StatefulWidget {
-  const ManualEntrySheet({super.key, this.onSave});
+  const ManualEntrySheet({super.key, this.onSave, this.item});
 
   final ValueChanged<ManualPantryItemDraft>? onSave;
+  final PantryItem? item;
 
   @override
   State<ManualEntrySheet> createState() => _ManualEntrySheetState();
@@ -23,6 +25,20 @@ class _ManualEntrySheetState extends State<ManualEntrySheet> {
   DateTime _purchaseDate = DateTime.now();
   DateTime _expiryDate = DateTime.now().add(const Duration(days: 7));
   String? _saveMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    final item = widget.item;
+    if (item == null) return;
+
+    _nameController.text = item.name;
+    _quantityController.text = item.quantity.toString();
+    _category = item.category;
+    _expiryDate = item.expiryDate;
+    final today = DateUtils.dateOnly(DateTime.now());
+    _purchaseDate = item.expiryDate.isBefore(today) ? item.expiryDate : today;
+  }
 
   @override
   void dispose() {
@@ -58,8 +74,8 @@ class _ManualEntrySheetState extends State<ManualEntrySheet> {
                       ),
                     ),
                     const SizedBox(height: 15),
-                    const Text(
-                      'Add New Food',
+                    Text(
+                      widget.item == null ? 'Add New Food' : 'Edit Food Item',
                       style: TextStyle(
                         color: Color(0xFF20352A),
                         fontSize: 20,
@@ -67,12 +83,11 @@ class _ManualEntrySheetState extends State<ManualEntrySheet> {
                       ),
                     ),
                     const SizedBox(height: 3),
-                    const Text(
-                      'Enter the food details for your household',
-                      style: TextStyle(
-                        color: Color(0xFF5D6F66),
-                        fontSize: 12,
-                      ),
+                    Text(
+                      widget.item == null
+                          ? 'Enter the food details for your household'
+                          : 'Update the food details for your household',
+                      style: TextStyle(color: Color(0xFF5D6F66), fontSize: 12),
                     ),
                   ],
                 ),
@@ -120,7 +135,7 @@ class _ManualEntrySheetState extends State<ManualEntrySheet> {
                           _buildDropdown(
                             label: 'Category',
                             value: _category,
-                            values: _categories,
+                            values: _categoryOptions,
                             onChanged: (value) {
                               if (value != null) {
                                 setState(() => _category = value);
@@ -203,7 +218,11 @@ class _ManualEntrySheetState extends State<ManualEntrySheet> {
                           FilledButton.icon(
                             onPressed: _submit,
                             icon: const Icon(Icons.check_rounded),
-                            label: const Text('Save Food Item'),
+                            label: Text(
+                              widget.item == null
+                                  ? 'Save Food Item'
+                                  : 'Save Changes',
+                            ),
                           ),
                         ],
                       ),
@@ -217,6 +236,12 @@ class _ManualEntrySheetState extends State<ManualEntrySheet> {
       ),
     );
   }
+
+  List<String> get _categoryOptions => [
+    ..._categories,
+    if (widget.item != null && !_categories.contains(widget.item!.category))
+      widget.item!.category,
+  ];
 
   Widget _buildDropdown({
     required String label,
@@ -242,10 +267,8 @@ class _ManualEntrySheetState extends State<ManualEntrySheet> {
               isExpanded: true,
               items: values
                   .map(
-                    (option) => DropdownMenuItem(
-                      value: option,
-                      child: Text(option),
-                    ),
+                    (option) =>
+                        DropdownMenuItem(value: option, child: Text(option)),
                   )
                   .toList(),
               onChanged: onChanged,
@@ -293,7 +316,8 @@ class _ManualEntrySheetState extends State<ManualEntrySheet> {
     if (!_formKey.currentState!.validate()) return;
     if (_expiryDate.isBefore(_purchaseDate)) {
       setState(
-          () => _saveMessage = 'Expiry date cannot be before purchase date.');
+        () => _saveMessage = 'Expiry date cannot be before purchase date.',
+      );
       return;
     }
 
@@ -354,10 +378,7 @@ class _DateField extends StatelessWidget {
         children: [
           Text(
             label,
-            style: const TextStyle(
-              color: Color(0xFF5D6F66),
-              fontSize: 10,
-            ),
+            style: const TextStyle(color: Color(0xFF5D6F66), fontSize: 10),
           ),
           const SizedBox(height: 5),
           Row(

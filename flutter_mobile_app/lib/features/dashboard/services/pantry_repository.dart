@@ -10,6 +10,8 @@ abstract interface class PantryRepository {
 
   Future<void> addItem(ManualPantryItemDraft draft);
 
+  Future<void> updateItem(String id, ManualPantryItemDraft draft);
+
   Future<void> deleteItem(String id);
 
   factory PantryRepository.supabase() = _SupabasePantryRepository;
@@ -46,9 +48,13 @@ class _SupabasePantryRepository implements PantryRepository {
     return rows.map(PantryItem.fromSupabaseRow).toList(growable: false);
   }
 
-  Future<void> _archiveExpiredItems(SupabaseClient client, String userId) async {
-    final cutoff =
-        DateTime.now().subtract(const Duration(days: archiveGraceDays));
+  Future<void> _archiveExpiredItems(
+    SupabaseClient client,
+    String userId,
+  ) async {
+    final cutoff = DateTime.now().subtract(
+      const Duration(days: archiveGraceDays),
+    );
     final cutoffDate =
         '${cutoff.year.toString().padLeft(4, '0')}-'
         '${cutoff.month.toString().padLeft(2, '0')}-'
@@ -87,12 +93,42 @@ class _SupabasePantryRepository implements PantryRepository {
   }
 
   @override
+  Future<void> updateItem(String id, ManualPantryItemDraft draft) async {
+    final client = Supabase.instance.client;
+    final user = client.auth.currentUser;
+    if (user == null) {
+      throw StateError('A signed-in user is required to modify pantry items.');
+    }
+
+    final expiry = draft.expiryDate;
+    final expiryDate =
+        '${expiry.year.toString().padLeft(4, '0')}-'
+        '${expiry.month.toString().padLeft(2, '0')}-'
+        '${expiry.day.toString().padLeft(2, '0')}';
+
+    await client
+        .from('pantry_items')
+        .update({
+          'item_name': draft.name,
+          'category': draft.category,
+          'expiry_date': expiryDate,
+          'quantity': draft.quantity,
+        })
+        .eq('id', id)
+        .eq('user_id', user.id);
+  }
+
+  @override
   Future<void> deleteItem(String id) async {
     final client = Supabase.instance.client;
     final user = client.auth.currentUser;
     if (user == null) {
       throw StateError('A signed-in user is required to modify pantry items.');
     }
-    await client.from('pantry_items').delete().eq('id', id).eq('user_id', user.id);
+    await client
+        .from('pantry_items')
+        .delete()
+        .eq('id', id)
+        .eq('user_id', user.id);
   }
 }

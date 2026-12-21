@@ -105,6 +105,104 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('editing a pantry item pre-fills and updates the same record', (
+    tester,
+  ) async {
+    final repository = _RecordingPantryRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DashboardScreen(
+          isAuthenticated: true,
+          supabaseRepository: repository,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Connected item'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+
+    await tester.tap(find.text('Connected item'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Edit Food Item'), findsOneWidget);
+    expect(
+      tester
+          .widget<TextFormField>(find.byType(TextFormField).at(0))
+          .controller!
+          .text,
+      'Connected item',
+    );
+    expect(
+      tester
+          .widget<TextFormField>(find.byType(TextFormField).at(1))
+          .controller!
+          .text,
+      '2',
+    );
+    expect(
+      tester
+          .widget<DropdownButton<String>>(
+            find.byType(DropdownButton<String>).first,
+          )
+          .value,
+      'Test',
+    );
+    expect(find.text('01/01/2099'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextFormField).at(0), 'Updated item');
+    await tester.ensureVisible(find.text('Save Changes'));
+    await tester.tap(find.text('Save Changes'));
+    await tester.pumpAndSettle();
+
+    expect(repository.updatedId, 'test-1');
+    expect(repository.updatedDraft?.name, 'Updated item');
+    expect(repository.addCount, 0);
+  });
+
+  testWidgets('deleting a pantry item requires confirmation and refreshes', (
+    tester,
+  ) async {
+    final repository = _RecordingPantryRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DashboardScreen(
+          isAuthenticated: true,
+          supabaseRepository: repository,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Connected item'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+
+    await tester.tap(find.byTooltip('Item actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete item'));
+    await tester.pumpAndSettle();
+    expect(repository.deletedId, isNull);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(repository.deletedId, isNull);
+
+    await tester.tap(find.byTooltip('Item actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete item'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+
+    expect(repository.deletedId, 'test-1');
+    expect(repository.fetchCount, 2);
+    expect(find.text('Connected item'), findsNothing);
+  });
 }
 
 class _FakePantryRepository implements PantryRepository {
@@ -112,18 +210,72 @@ class _FakePantryRepository implements PantryRepository {
 
   @override
   Future<List<PantryItem>> fetchItems() async => [
-        PantryItem(
-          id: 'test-1',
-          name: 'Connected item',
-          category: 'Test',
-          expiryDate: DateTime(2099, 1, 1),
-          quantity: 1,
-        ),
-      ];
+    PantryItem(
+      id: 'test-1',
+      name: 'Connected item',
+      category: 'Test',
+      expiryDate: DateTime(2099, 1, 1),
+      quantity: 1,
+    ),
+  ];
 
   @override
   Future<void> addItem(ManualPantryItemDraft draft) async {}
 
   @override
+  Future<void> updateItem(String id, ManualPantryItemDraft draft) async {}
+
+  @override
   Future<void> deleteItem(String id) async {}
+}
+
+class _RecordingPantryRepository implements PantryRepository {
+  final List<PantryItem> items = [
+    PantryItem(
+      id: 'test-1',
+      name: 'Connected item',
+      category: 'Test',
+      expiryDate: DateTime(2099, 1, 1),
+      quantity: 2,
+    ),
+  ];
+
+  int fetchCount = 0;
+  int addCount = 0;
+  String? updatedId;
+  ManualPantryItemDraft? updatedDraft;
+  String? deletedId;
+
+  @override
+  Future<List<PantryItem>> fetchItems() async {
+    fetchCount++;
+    return List.of(items);
+  }
+
+  @override
+  Future<void> addItem(ManualPantryItemDraft draft) async {
+    addCount++;
+  }
+
+  @override
+  Future<void> updateItem(String id, ManualPantryItemDraft draft) async {
+    updatedId = id;
+    updatedDraft = draft;
+    items.removeWhere((item) => item.id == id);
+    items.add(
+      PantryItem(
+        id: id,
+        name: draft.name,
+        category: draft.category,
+        expiryDate: draft.expiryDate,
+        quantity: draft.quantity,
+      ),
+    );
+  }
+
+  @override
+  Future<void> deleteItem(String id) async {
+    deletedId = id;
+    items.removeWhere((item) => item.id == id);
+  }
 }

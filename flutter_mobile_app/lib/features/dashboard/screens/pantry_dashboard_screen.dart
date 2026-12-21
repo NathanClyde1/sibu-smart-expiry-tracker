@@ -64,7 +64,9 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
   }
 
   void _reloadItems() {
-    setState(() => _itemsFuture = _fetchItems());
+    setState(() {
+      _itemsFuture = _fetchItems();
+    });
   }
 
   @override
@@ -318,9 +320,7 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
             children: [
               Expanded(
                 child: FilledButton.icon(
-                  onPressed:
-                      widget.onAddItem ??
-                      () => _showAddItemOptions(),
+                  onPressed: widget.onAddItem ?? () => _showAddItemOptions(),
                   style: FilledButton.styleFrom(
                     backgroundColor: Colors.white,
                     foregroundColor: AppColors.primary,
@@ -421,9 +421,7 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
             ),
           ),
           TextButton.icon(
-            onPressed:
-                widget.onAddItem ??
-                () => _showAddItemOptions(),
+            onPressed: widget.onAddItem ?? () => _showAddItemOptions(),
             icon: const Icon(Icons.add, size: 16),
             label: const Text('Add item'),
             style: TextButton.styleFrom(foregroundColor: AppColors.primary),
@@ -472,7 +470,11 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
       padding: const EdgeInsets.only(bottom: 12),
       child: Column(
         children: [
-          PantryItemTile(item: item),
+          PantryItemTile(
+            item: item,
+            onTap: () => _showManualEntry(item: item),
+            onDelete: () => _confirmDelete(item),
+          ),
           const SizedBox(height: 8),
           Row(
             children: [
@@ -521,64 +523,83 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: SurfaceCard(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        child: Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: spec.tint,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: spec.illustration != null
-                  ? Image.asset(spec.illustration!, fit: BoxFit.cover)
-                  : Icon(spec.icon, size: 20, color: spec.iconColor),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    item.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.onSurfaceStrong,
-                      fontSize: 15,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () => _showManualEntry(item: item),
+          borderRadius: BorderRadius.circular(16),
+          child: SurfaceCard(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: spec.tint,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: spec.illustration != null
+                      ? Image.asset(spec.illustration!, fit: BoxFit.cover)
+                      : Icon(spec.icon, size: 20, color: spec.iconColor),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.onSurfaceStrong,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${spec.label}  •  Qty ${item.quantity}',
+                        style: const TextStyle(
+                          color: AppColors.onSurfaceMuted,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: pillColor,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      color: pillTextColor,
+                      fontSize: 11,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${spec.label}  •  Qty ${item.quantity}',
-                    style: const TextStyle(
-                      color: AppColors.onSurfaceMuted,
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: pillColor,
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Text(
-                label,
-                style: TextStyle(
-                  color: pillTextColor,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
                 ),
-              ),
+                PopupMenuButton<String>(
+                  tooltip: 'Item actions',
+                  onSelected: (action) {
+                    if (action == 'delete') _confirmDelete(item);
+                  },
+                  itemBuilder: (context) => const [
+                    PopupMenuItem(value: 'delete', child: Text('Delete item')),
+                  ],
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -592,7 +613,44 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
       _reloadItems();
       _showMessage('Marked "${item.name}" as used.');
     } catch (e) {
-      _showMessage('Could not mark "${item.name}" as used. Check your connection and try again.');
+      _showMessage(
+        'Could not mark "${item.name}" as used. Check your connection and try again.',
+      );
+    }
+  }
+
+  Future<void> _confirmDelete(PantryItem item) async {
+    final shouldDelete = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete pantry item?'),
+        content: Text('Delete "${item.name}" from your pantry?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (shouldDelete != true || !mounted) return;
+
+    try {
+      final repository =
+          widget.supabaseRepository ?? PantryRepository.supabase();
+      await repository.deleteItem(item.id);
+      if (!mounted) return;
+      _reloadItems();
+      _showMessage('Deleted "${item.name}".');
+    } catch (e) {
+      if (!mounted) return;
+      _showMessage(
+        'Could not delete "${item.name}". Check your connection and try again.',
+      );
     }
   }
 
@@ -644,7 +702,7 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
     );
   }
 
-  void _showManualEntry() {
+  void _showManualEntry({PantryItem? item}) {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: AppColors.background,
@@ -653,16 +711,21 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (_) => ManualEntrySheet(
+        item: item,
         onSave: (draft) async {
           try {
             final repository =
                 widget.supabaseRepository ?? PantryRepository.supabase();
-            await repository.addItem(draft);
+            if (item == null) {
+              await repository.addItem(draft);
+            } else {
+              await repository.updateItem(item.id, draft);
+            }
           } catch (e) {
             if (!mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Could not save item: $e')),
-            );
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(SnackBar(content: Text('Could not save item: $e')));
             return;
           }
           if (!mounted) return;
