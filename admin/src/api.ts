@@ -105,8 +105,16 @@ export class ApiError extends Error {
  * exposure path. Keep third-party scripts out of index.html.
  */
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+// The publishable (anon) key is designed to ship inside clients — RLS grants
+// only what the policies allow, and admin writes still require is_admin.
+// Defaults match flutter_mobile_app/lib/core/config.dart; Vercel/local env
+// vars can still override them.
+const supabaseUrl =
+  (import.meta.env.VITE_SUPABASE_URL as string | undefined) ??
+  'https://ywyxdmsroaqmaqyoovgb.supabase.co';
+const supabaseAnonKey =
+  (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ??
+  'sb_publishable_c_BuMG5FzaImB-ATP3sFjg_W0DIKtUi';
 
 if (!supabaseUrl || !supabaseAnonKey) {
   throw new Error(
