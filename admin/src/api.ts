@@ -110,10 +110,10 @@ export class ApiError extends Error {
 // Defaults match flutter_mobile_app/lib/core/config.dart; Vercel/local env
 // vars can still override them.
 const supabaseUrl =
-  (import.meta.env.VITE_SUPABASE_URL as string | undefined) ??
+  (import.meta.env.VITE_SUPABASE_URL as string | undefined) ||
   'https://ywyxdmsroaqmaqyoovgb.supabase.co';
 const supabaseAnonKey =
-  (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ??
+  (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ||
   'sb_publishable_c_BuMG5FzaImB-ATP3sFjg_W0DIKtUi';
 
 if (!supabaseUrl || !supabaseAnonKey) {
