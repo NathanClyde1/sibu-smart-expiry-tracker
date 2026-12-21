@@ -172,21 +172,18 @@ class ExpiryNotificationService {
   /// Errors from initialize()/scheduling, surfaced to the UI for debugging.
   String? lastError;
 
-  /// Demo helper: fires a sample reminder 10 seconds from now so the team can
-  /// show a live notification during presentations. Returns null on success,
-  /// or the error message if scheduling failed.
+  /// Demo helper: shows a sample reminder immediately so the team can demo
+  /// the notification pipeline live without waiting on alarm batching.
+  /// Returns null on success, or the error message if it failed.
   Future<String?> showTestNotification() async {
     if (!_initialized) {
       return lastError ?? 'Notification engine is not initialized.';
     }
     try {
-      final when =
-          tz.TZDateTime.now(tz.local).add(const Duration(seconds: 10));
-      await _plugin.zonedSchedule(
+      await _plugin.show(
         0x5EED,
         'Expiring soon: Sample milk',
         'Sample milk expires tomorrow — use it or compost it.',
-        when,
         const NotificationDetails(
           android: AndroidNotificationDetails(
             'expiry_reminders',
@@ -197,9 +194,6 @@ class ExpiryNotificationService {
             priority: Priority.high,
           ),
         ),
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        uiLocalNotificationDateInterpretation:
-            UILocalNotificationDateInterpretation.absoluteTime,
       );
       return null;
     } catch (e) {
