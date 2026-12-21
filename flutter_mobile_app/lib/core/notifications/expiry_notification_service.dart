@@ -167,4 +167,33 @@ class ExpiryNotificationService {
       await _plugin.cancelAll();
     } catch (_) {}
   }
+
+  /// Demo helper: fires a sample reminder 10 seconds from now so the team can
+  /// show a live notification during presentations.
+  Future<void> showTestNotification() async {
+    if (!_initialized) return;
+    try {
+      final when =
+          tz.TZDateTime.now(tz.local).add(const Duration(seconds: 10));
+      await _plugin.zonedSchedule(
+        0x5EED,
+        'Expiring soon: Sample milk',
+        'Sample milk expires tomorrow — use it or compost it.',
+        when,
+        const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'expiry_reminders',
+            'Expiry reminders',
+            channelDescription:
+                'Reminders before pantry items expire so food gets used, not binned.',
+            importance: Importance.high,
+            priority: Priority.high,
+          ),
+        ),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+      );
+    } catch (_) {}
+  }
 }
