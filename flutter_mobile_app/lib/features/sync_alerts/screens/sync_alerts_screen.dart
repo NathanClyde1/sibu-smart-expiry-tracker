@@ -154,6 +154,18 @@ class _SyncAlertsScreenState extends State<SyncAlertsScreen> {
           ),
           const SizedBox(height: 16),
           const _SyncStatusCard(),
+          const SizedBox(height: 16),
+          Center(
+            child: TextButton.icon(
+              onPressed: () =>
+                  ExpiryNotificationService.instance.showTestNotification(),
+              icon: const Icon(Icons.science_outlined, size: 18),
+              label: const Text('Preview a reminder (10s)'),
+              style: TextButton.styleFrom(
+                foregroundColor: const Color(0xFF5D6F66),
+              ),
+            ),
+          ),
         ],
       ),
     );
