@@ -741,6 +741,11 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
           if (!mounted) return;
           Navigator.of(context).pop();
           _reloadItems();
+          if (PantryRepository.lastWriteWasOfflineFlag) {
+            _showMessage(
+              'Saved offline — will sync when you are back online.',
+            );
+          }
         },
       ),
     );

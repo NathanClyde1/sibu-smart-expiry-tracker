@@ -23,6 +23,10 @@ abstract interface class PantryRepository {
   Future<void> deleteItem(String id);
 
   factory PantryRepository.supabase() = _SupabasePantryRepository;
+
+  /// True when the most recent write was queued locally (device offline).
+  static bool get lastWriteWasOfflineFlag =>
+      _SupabasePantryRepository.lastWriteWasOffline;
 }
 
 /// Items expired for longer than this many days are archived (status set to
@@ -32,6 +36,10 @@ abstract interface class PantryRepository {
 const int archiveGraceDays = 3;
 
 class _SupabasePantryRepository implements PantryRepository {
+  /// Set by the most recent write so the UI can tell the user their change
+  /// was queued locally instead of synced.
+  static bool lastWriteWasOffline = false;
+
   PantryLocalDb get _local => PantryLocalDb.instance;
 
   String _formatDate(DateTime date) =>
@@ -166,6 +174,7 @@ class _SupabasePantryRepository implements PantryRepository {
     }
 
     final payload = _payloadFor(draft);
+    lastWriteWasOffline = false;
     try {
       final row = await client
           .from('pantry_items')
@@ -175,6 +184,7 @@ class _SupabasePantryRepository implements PantryRepository {
       return row['id'] as String;
     } on Exception catch (e) {
       if (!_isNetworkError(e)) rethrow;
+      lastWriteWasOffline = true;
       // Offline: queue the insert and show it from the local cache.
       final localId = 'local-${DateTime.now().microsecondsSinceEpoch}';
       await _local.upsertCacheRow({
@@ -196,6 +206,7 @@ class _SupabasePantryRepository implements PantryRepository {
     }
 
     final payload = _payloadFor(draft);
+    lastWriteWasOffline = false;
     try {
       await client
           .from('pantry_items')
@@ -204,6 +215,7 @@ class _SupabasePantryRepository implements PantryRepository {
           .eq('user_id', user.id);
     } on Exception catch (e) {
       if (!_isNetworkError(e)) rethrow;
+      lastWriteWasOffline = true;
       await _local.upsertCacheRow({'id': id, ...payload, 'sync_status': 'pending'});
       await _local.enqueueOp('update', id, payload: payload);
     }
@@ -217,10 +229,12 @@ class _SupabasePantryRepository implements PantryRepository {
       throw StateError('A signed-in user is required to modify pantry items.');
     }
 
+    lastWriteWasOffline = false;
     try {
       await client.from('pantry_items').delete().eq('id', id).eq('user_id', user.id);
     } on Exception catch (e) {
       if (!_isNetworkError(e)) rethrow;
+      lastWriteWasOffline = true;
       await _local.removeCacheRow(id);
       await _local.enqueueOp('delete', id);
     }
