@@ -75,9 +75,16 @@ class PantryItemTile extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     clipBehavior: Clip.antiAlias,
-                    child: spec.illustration != null
-                        ? Image.asset(spec.illustration!, fit: BoxFit.cover)
-                        : Icon(spec.icon, color: spec.iconColor),
+                    child: item.imageUrl != null
+                        ? Image.network(
+                            item.imageUrl!,
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stackTrace) =>
+                                Icon(spec.icon, color: spec.iconColor),
+                          )
+                        : spec.illustration != null
+                            ? Image.asset(spec.illustration!, fit: BoxFit.cover)
+                            : Icon(spec.icon, color: spec.iconColor),
                   ),
                   const SizedBox(width: 13),
                   Expanded(

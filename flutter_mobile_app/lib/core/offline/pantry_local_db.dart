@@ -16,7 +16,7 @@ class PantryLocalDb {
   static final PantryLocalDb instance = PantryLocalDb._();
 
   static const _dbName = 'keep_clear.db';
-  static const _dbVersion = 1;
+  static const _dbVersion = 2;
 
   Database? _db;
 
@@ -48,6 +48,13 @@ class PantryLocalDb {
             payload TEXT
           )
         ''');
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          // v2: cache rows may carry the photo URL of the item.
+          await db.execute(
+              'ALTER TABLE pantry_cache ADD COLUMN image_url TEXT');
+        }
       },
     );
   }
@@ -90,6 +97,7 @@ class PantryLocalDb {
       'quantity': row['quantity'],
       'status': row['status'] ?? 'active',
       'sync_status': row['sync_status'] ?? 'synced',
+      'image_url': row['image_url'],
       'updated_at': DateTime.now().toIso8601String(),
     };
   }

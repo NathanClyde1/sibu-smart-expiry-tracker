@@ -5,6 +5,7 @@ class PantryItem {
     required this.category,
     required this.expiryDate,
     required this.quantity,
+    this.imageUrl,
   });
 
   final String id;
@@ -12,6 +13,7 @@ class PantryItem {
   final String category;
   final DateTime expiryDate;
   final int quantity;
+  final String? imageUrl;
 
   int get daysUntilExpiry {
     final today = DateTime.now();
@@ -42,6 +44,7 @@ class PantryItem {
       category: row['category']?.toString() ?? 'Other',
       expiryDate: DateTime.parse(rawExpiryDate),
       quantity: quantity,
+      imageUrl: row['image_url']?.toString(),
     );
   }
 }

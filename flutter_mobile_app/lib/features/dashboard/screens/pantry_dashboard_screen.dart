@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../core/food_categories.dart';
 import '../../../core/theme.dart';
@@ -694,10 +695,10 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
         builder: (cameraContext) => CameraCaptureScreen(
           fromGallery: fromGallery,
           onClose: () => Navigator.of(cameraContext).pop(),
-          onManualEntry: () {
+          onManualEntry: (photo) {
             Navigator.of(cameraContext).pop();
             WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) _showManualEntry();
+              if (mounted) _showManualEntry(initialPhoto: photo);
             });
           },
         ),
@@ -705,7 +706,7 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
     );
   }
 
-  void _showManualEntry({PantryItem? item}) {
+  void _showManualEntry({PantryItem? item, XFile? initialPhoto}) {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: AppColors.background,
@@ -715,6 +716,7 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
       ),
       builder: (_) => ManualEntrySheet(
         item: item,
+        initialPhoto: initialPhoto,
         onSave: (draft) async {
           try {
             final repository =

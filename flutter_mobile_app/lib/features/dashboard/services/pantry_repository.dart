@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -55,6 +56,28 @@ class _SupabasePantryRepository implements PantryRepository {
         'status': 'active',
       };
 
+  /// Storage bucket for pantry photos. Public read; writes are restricted by
+  /// storage policy to `/<user id>/...` paths (see supabase/schema.sql).
+  static const _imagesBucket = 'pantry-images';
+
+  /// Uploads a local photo to the user's folder and returns its public URL.
+  Future<String> _uploadImage(
+    SupabaseClient client,
+    String userId,
+    String localPath,
+  ) async {
+    final ext = localPath.split('.').last.toLowerCase();
+    final contentType = ext == 'png' ? 'image/png' : 'image/jpeg';
+    final path =
+        '$userId/${DateTime.now().microsecondsSinceEpoch}.$ext';
+    await client.storage.from(_imagesBucket).upload(
+          path,
+          File(localPath),
+          fileOptions: FileOptions(contentType: contentType, upsert: true),
+        );
+    return client.storage.from(_imagesBucket).getPublicUrl(path);
+  }
+
   @override
   Future<List<PantryItem>> fetchItems() async {
     final client = Supabase.instance.client;
@@ -91,7 +114,8 @@ class _SupabasePantryRepository implements PantryRepository {
   ) async {
     final rows = await client
         .from('pantry_items')
-        .select('id, item_name, expiry_date, category, quantity, status')
+        .select(
+            'id, item_name, expiry_date, category, quantity, status, image_url')
         .eq('user_id', userId)
         .eq('status', 'active')
         .order('expiry_date');
@@ -173,9 +197,19 @@ class _SupabasePantryRepository implements PantryRepository {
       throw StateError('A signed-in user is required to add pantry items.');
     }
 
-    final payload = _payloadFor(draft);
     lastWriteWasOffline = false;
     try {
+      // Upload any new photo first so the insert can carry its public URL. A
+      // network failure here drops into the offline queue below (the queued
+      // copy simply has no photo — images are not cached offline).
+      var imageUrl = draft.imageUrl;
+      if (draft.imagePath != null) {
+        imageUrl = await _uploadImage(client, user.id, draft.imagePath!);
+      }
+      final payload = {
+        ..._payloadFor(draft),
+        if (imageUrl != null) 'image_url': imageUrl,
+      };
       final row = await client
           .from('pantry_items')
           .insert({'user_id': user.id, ...payload})
@@ -185,14 +219,19 @@ class _SupabasePantryRepository implements PantryRepository {
     } on Exception catch (e) {
       if (!_isNetworkError(e)) rethrow;
       lastWriteWasOffline = true;
-      // Offline: queue the insert and show it from the local cache.
+      // Offline: queue the insert and show it from the local cache. Photos
+      // are not cached offline — the queued copy keeps any existing URL.
+      final offlinePayload = {
+        ..._payloadFor(draft),
+        if (draft.imageUrl != null) 'image_url': draft.imageUrl,
+      };
       final localId = 'local-${DateTime.now().microsecondsSinceEpoch}';
       await _local.upsertCacheRow({
         'id': localId,
-        ...payload,
+        ...offlinePayload,
         'sync_status': 'pending',
       });
-      await _local.enqueueOp('insert', localId, payload: payload);
+      await _local.enqueueOp('insert', localId, payload: offlinePayload);
       return localId;
     }
   }
@@ -205,9 +244,16 @@ class _SupabasePantryRepository implements PantryRepository {
       throw StateError('A signed-in user is required to modify pantry items.');
     }
 
-    final payload = _payloadFor(draft);
     lastWriteWasOffline = false;
     try {
+      var imageUrl = draft.imageUrl;
+      if (draft.imagePath != null) {
+        imageUrl = await _uploadImage(client, user.id, draft.imagePath!);
+      }
+      final payload = {
+        ..._payloadFor(draft),
+        if (imageUrl != null) 'image_url': imageUrl,
+      };
       await client
           .from('pantry_items')
           .update(payload)
@@ -216,8 +262,13 @@ class _SupabasePantryRepository implements PantryRepository {
     } on Exception catch (e) {
       if (!_isNetworkError(e)) rethrow;
       lastWriteWasOffline = true;
-      await _local.upsertCacheRow({'id': id, ...payload, 'sync_status': 'pending'});
-      await _local.enqueueOp('update', id, payload: payload);
+      final offlinePayload = {
+        ..._payloadFor(draft),
+        if (draft.imageUrl != null) 'image_url': draft.imageUrl,
+      };
+      await _local.upsertCacheRow(
+          {'id': id, ...offlinePayload, 'sync_status': 'pending'});
+      await _local.enqueueOp('update', id, payload: offlinePayload);
     }
   }
 

@@ -8,8 +8,9 @@ import 'package:image_picker/image_picker.dart';
 import '../../../../core/widgets/surface_card.dart';
 import '../services/image_text_recognition_service.dart';
 
-/// Dashboard-owned camera/gallery flow. OCR runs on-device; pantry saving and
-/// remote image upload remain TODOs until Storage access is configured.
+/// Dashboard-owned camera/gallery flow. OCR runs on-device; the selected
+/// photo is handed to the manual-entry sheet, which uploads it to Supabase
+/// Storage when the item is saved.
 /// Add `NSCameraUsageDescription` and `NSPhotoLibraryUsageDescription` to the
 /// generated iOS Runner/Info.plist before building for iOS. ML Kit requires
 /// iOS 15+ and platform-specific setup; it only supports Android and iOS.
@@ -26,7 +27,10 @@ class CameraCaptureScreen extends StatefulWidget {
 
   final bool fromGallery;
   final VoidCallback onClose;
-  final VoidCallback onManualEntry;
+
+  /// Called with the currently selected photo (null if none) so the manual
+  /// entry form can save it together with the item.
+  final ValueChanged<XFile?> onManualEntry;
   final bool isActive;
   final ImagePicker? imagePicker;
   final ImageTextRecognitionService? textRecognitionService;
@@ -270,7 +274,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
                   Text(
                     _selectedImage == null
                         ? 'Choose a photo of a food label or receipt to read its printed text.'
-                        : 'Photo selected on this device. It is not uploaded or saved to an account.',
+                        : 'Photo selected. It is saved with the item when you continue.',
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: Color(0xFF5D6F66),
@@ -358,7 +362,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
                   ),
                   const SizedBox(height: 8),
                   FilledButton.tonalIcon(
-                    onPressed: widget.onManualEntry,
+                    onPressed: () => widget.onManualEntry(_selectedImage),
                     icon: const Icon(Icons.edit_outlined),
                     label: const Text('Enter details manually'),
                   ),

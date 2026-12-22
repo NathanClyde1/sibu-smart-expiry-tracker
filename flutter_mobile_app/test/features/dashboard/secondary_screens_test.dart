@@ -110,7 +110,7 @@ void main() {
         home: CameraCaptureScreen(
           fromGallery: false,
           onClose: _noOp,
-          onManualEntry: _noOp,
+          onManualEntry: (_) => _noOp(),
           imagePicker: _FakeImagePicker(XFile('test-image.jpg')),
           textRecognitionService: const _FakeTextRecognitionService(),
         ),

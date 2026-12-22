@@ -1,13 +1,24 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../models/manual_pantry_item_draft.dart';
 import '../models/pantry_item.dart';
 
 class ManualEntrySheet extends StatefulWidget {
-  const ManualEntrySheet({super.key, this.onSave, this.item});
+  const ManualEntrySheet({
+    super.key,
+    this.onSave,
+    this.item,
+    this.initialPhoto,
+  });
 
   final ValueChanged<ManualPantryItemDraft>? onSave;
   final PantryItem? item;
+
+  /// Photo chosen in the camera/gallery flow; uploaded when the item saves.
+  final XFile? initialPhoto;
 
   @override
   State<ManualEntrySheet> createState() => _ManualEntrySheetState();
@@ -107,6 +118,47 @@ class _ManualEntrySheetState extends State<ManualEntrySheet> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          if (widget.initialPhoto != null) ...[
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: Image.file(
+                                File(widget.initialPhoto!.path),
+                                height: 140,
+                                fit: BoxFit.cover,
+                                errorBuilder: (context, error, stackTrace) =>
+                                    const SizedBox(height: 0),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            const Text(
+                              'This photo will be saved with the item.',
+                              style: TextStyle(
+                                color: Color(0xFF5D6F66),
+                                fontSize: 12,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                          ] else if (widget.item?.imageUrl != null) ...[
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: Image.network(
+                                widget.item!.imageUrl!,
+                                height: 140,
+                                fit: BoxFit.cover,
+                                errorBuilder: (context, error, stackTrace) =>
+                                    const SizedBox(height: 0),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            const Text(
+                              'Current photo. Choose a new photo from the camera flow to replace it.',
+                              style: TextStyle(
+                                color: Color(0xFF5D6F66),
+                                fontSize: 12,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                          ],
                           const Text(
                             'Food Information',
                             style: TextStyle(
@@ -341,6 +393,8 @@ class _ManualEntrySheetState extends State<ManualEntrySheet> {
         purchaseDate: _purchaseDate,
         expiryDate: _expiryDate,
         storageLocation: _location,
+        imagePath: widget.initialPhoto?.path,
+        imageUrl: widget.item?.imageUrl,
       ),
     );
   }

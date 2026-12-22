@@ -372,3 +372,49 @@ select has_column_privilege(
   'is_admin',
   'UPDATE'
 ) as can_write_is_admin;
+
+-- ---------------------------------------------------------- pantry images
+--
+-- Public bucket for pantry item photos. The bucket being public means anyone
+-- can READ an image by URL (the URLs only ever appear inside a household's
+-- own pantry rows, protected by RLS). WRITES are restricted by the policies
+-- below to the owning user's folder: a client can only create, replace or
+-- delete objects under /<their auth uid>/. The mobile app uploads with the
+-- path "<user id>/<timestamp>.<ext>".
+
+insert into storage.buckets (id, name, public)
+values ('pantry-images', 'pantry-images', true)
+on conflict (id) do nothing;
+
+drop policy if exists "pantry_images_select" on storage.objects;
+create policy "pantry_images_select" on storage.objects
+  for select
+  using (bucket_id = 'pantry-images');
+
+drop policy if exists "pantry_images_insert" on storage.objects;
+create policy "pantry_images_insert" on storage.objects
+  for insert to authenticated
+  with check (
+    bucket_id = 'pantry-images'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "pantry_images_update" on storage.objects;
+create policy "pantry_images_update" on storage.objects
+  for update to authenticated
+  using (
+    bucket_id = 'pantry-images'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  )
+  with check (
+    bucket_id = 'pantry-images'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "pantry_images_delete" on storage.objects;
+create policy "pantry_images_delete" on storage.objects
+  for delete to authenticated
+  using (
+    bucket_id = 'pantry-images'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
