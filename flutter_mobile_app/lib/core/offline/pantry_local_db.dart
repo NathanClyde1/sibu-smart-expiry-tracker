@@ -16,7 +16,7 @@ class PantryLocalDb {
   static final PantryLocalDb instance = PantryLocalDb._();
 
   static const _dbName = 'keep_clear.db';
-  static const _dbVersion = 2;
+  static const _dbVersion = 3;
 
   Database? _db;
 
@@ -37,6 +37,7 @@ class PantryLocalDb {
             quantity INTEGER NOT NULL DEFAULT 1,
             status TEXT NOT NULL DEFAULT 'active',
             sync_status TEXT NOT NULL DEFAULT 'synced',
+            image_url TEXT,
             updated_at TEXT NOT NULL
           )
         ''');
@@ -50,8 +51,8 @@ class PantryLocalDb {
         ''');
       },
       onUpgrade: (db, oldVersion, newVersion) async {
-        if (oldVersion < 2) {
-          // v2: cache rows may carry the photo URL of the item.
+        if (oldVersion < 3) {
+          // v3 (and v2 upgrades): cache rows may carry the photo URL of the item.
           await db.execute(
               'ALTER TABLE pantry_cache ADD COLUMN image_url TEXT');
         }

@@ -152,7 +152,11 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
     _centersFuture = _fetchRecyclingCenters();
     _shopsFuture = _fetchCompostingShops();
     _categoriesFuture = _fetchDisposalCategories();
-    _locateUser(moveMap: true, showErrors: false);
+    _locateUser(
+      moveMap: true,
+      showErrors: false,
+      onlyMoveNearSibu: true,
+    );
   }
 
   @override
@@ -245,7 +249,21 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
   }
 
   // Get the device's GPS position
-  Future<void> _locateUser({bool moveMap = false, bool showErrors = true}) async {
+  bool _isNearSibu(LatLng location) {
+    return Geolocator.distanceBetween(
+          location.latitude,
+          location.longitude,
+          2.3023,
+          111.8347,
+        ) <=
+        80000;
+  }
+
+  Future<void> _locateUser({
+    bool moveMap = false,
+    bool showErrors = true,
+    bool onlyMoveNearSibu = false,
+  }) async {
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {
         throw 'Turn on location services.';
@@ -267,7 +285,11 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
       if (!mounted) return;
       final location = LatLng(position.latitude, position.longitude);
       setState(() => _userLocation = location);
-      if (moveMap && _mapReady) _mapController.move(location, 14);
+      if (moveMap &&
+          _mapReady &&
+          (!onlyMoveNearSibu || _isNearSibu(location))) {
+        _mapController.move(location, 14);
+      }
     } catch (e) {
       // Stay quiet on first load; report only when the user taps the button
       if (moveMap && showErrors) {
@@ -315,6 +337,19 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
     final metres = _distanceTo(center);
     if (metres == null) return center.address;
     return '${(metres / 1000).toStringAsFixed(1)} km away (straight line) · ${center.address}';
+  }
+
+  String? _shopDistanceLabel(CompostingShop shop) {
+    final user = _userLocation;
+    final loc = shop.location;
+    if (user == null || loc == null) return null;
+    final metres = Geolocator.distanceBetween(
+      user.latitude,
+      user.longitude,
+      loc.latitude,
+      loc.longitude,
+    );
+    return '${(metres / 1000).toStringAsFixed(1)} km away';
   }
 
   void _showCenterDetails(RecyclingCenter center) {
@@ -497,7 +532,9 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
                 onMapReady: () {
                   _mapReady = true;
                   final location = _userLocation;
-                  if (location != null) _mapController.move(location, 14);
+                  if (location != null && _isNearSibu(location)) {
+                    _mapController.move(location, 14);
+                  }
                 },
               ),
               children: [
@@ -911,49 +948,106 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
                   ),
                 ),
               const SizedBox(height: 16),
-              SurfaceCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Composting supplies nearby',
-                      style: TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'Browse verified hardware shops and nurseries listed in the directory.',
-                      style: TextStyle(fontSize: 13, height: 1.4, color: Color(0xFF5D6F66)),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
+              FutureBuilder<List<CompostingShop>>(
+                future: _shopsFuture,
+                builder: (context, shopSnapshot) {
+                  final allShops = shopSnapshot.data ?? const <CompostingShop>[];
+                  final visible = _shopFilter == null
+                      ? allShops
+                      : allShops
+                          .where((s) => s.shopType == _shopFilter)
+                          .toList();
+                  return SurfaceCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: _shopFilterChip(
-                            null,
-                            Icons.map_outlined,
-                            'All shops',
-                          ),
+                        const Text(
+                          'Composting supplies nearby',
+                          style: TextStyle(fontWeight: FontWeight.w700),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _shopFilterChip(
-                            'Hardware',
-                            Icons.hardware_outlined,
-                            'Hardware',
-                          ),
+                        const SizedBox(height: 6),
+                        const Text(
+                          'Browse verified hardware shops and nurseries listed in the directory.',
+                          style: TextStyle(fontSize: 13, height: 1.4, color: Color(0xFF5D6F66)),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _shopFilterChip(
-                            'Nursery',
-                            Icons.local_florist_outlined,
-                            'Nurseries',
-                          ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _shopFilterChip(
+                                null,
+                                Icons.map_outlined,
+                                'All shops',
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: _shopFilterChip(
+                                'Hardware',
+                                Icons.hardware_outlined,
+                                'Hardware',
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: _shopFilterChip(
+                                'Nursery',
+                                Icons.local_florist_outlined,
+                                'Nurseries',
+                              ),
+                            ),
+                          ],
                         ),
+                        const SizedBox(height: 8),
+                        if (shopSnapshot.connectionState == ConnectionState.waiting)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 12),
+                            child: LinearProgressIndicator(color: Color(0xFF1F7A52)),
+                          )
+                        else if (visible.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 12),
+                            child: Text('No verified shops match this filter yet.'),
+                          )
+                        else
+                          ...visible.map((shop) {
+                            final isHardware = shop.shopType == 'Hardware';
+                            final distance = _shopDistanceLabel(shop);
+                            return ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: CircleAvatar(
+                                backgroundColor: isHardware
+                                    ? const Color(0xFFFFF0E6)
+                                    : const Color(0xFFE9F2EC),
+                                child: Icon(
+                                  isHardware
+                                      ? Icons.hardware_outlined
+                                      : Icons.local_florist_outlined,
+                                  size: 20,
+                                  color: isHardware
+                                      ? Colors.deepOrange
+                                      : const Color(0xFF1F7A52),
+                                ),
+                              ),
+                              title: Text(
+                                shop.name,
+                                style: const TextStyle(fontWeight: FontWeight.w600),
+                              ),
+                              subtitle: Text(
+                                [
+                                  if (shop.address?.isNotEmpty == true) shop.address!,
+                                  if (distance != null) distance,
+                                ].join(' · '),
+                                style: const TextStyle(fontSize: 12, height: 1.4),
+                              ),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () => _showShopDetails(shop),
+                            );
+                          }),
                       ],
                     ),
-                  ],
-                ),
+                  );
+                },
               ),
               const SizedBox(height: 16),
               _buildDisposalSuggestionCard(),

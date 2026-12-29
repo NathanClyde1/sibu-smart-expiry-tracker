@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -173,7 +174,7 @@ class _SupabasePantryRepository implements PantryRepository {
   /// else (socket errors, DNS failures, timeouts) is treated as offline.
   bool _isNetworkError(Object error) {
     if (error is PostgrestException) return error.code == null;
-    return error is Exception;
+    return error is SocketException || error is HttpException || error is TimeoutException;
   }
 
   Future<void> _archiveExpiredItems(SupabaseClient client, String userId) async {

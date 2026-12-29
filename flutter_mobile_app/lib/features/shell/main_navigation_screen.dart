@@ -36,6 +36,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         children: [
           DashboardScreen(
             onOpenDisposal: () => setState(() => _index = 1),
+            onOpenAlerts: () => setState(() => _index = 2),
+            onOpenAccount: () => setState(() => _index = 3),
           ),
           const MapDisposalScreen(),
           const SyncAlertsScreen(),
