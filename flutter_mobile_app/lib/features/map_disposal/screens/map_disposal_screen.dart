@@ -152,11 +152,7 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
     _centersFuture = _fetchRecyclingCenters();
     _shopsFuture = _fetchCompostingShops();
     _categoriesFuture = _fetchDisposalCategories();
-    _locateUser(
-      moveMap: true,
-      showErrors: false,
-      onlyMoveNearSibu: true,
-    );
+    _locateUser(moveMap: true, showErrors: false, onlyMoveNearSibu: true);
   }
 
   @override
@@ -170,28 +166,31 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
     try {
       final response = await Supabase.instance.client
           .from('recycling_centers')
-          .select('name, address, latitude, longitude, accepted_materials, operating_hours')
+          .select(
+            'name, address, latitude, longitude, accepted_materials, operating_hours',
+          )
           .eq('is_verified', true)
           .order('name');
 
-      return response.map<RecyclingCenter?>((data) {
-        final latitude = data['latitude'];
-        final longitude = data['longitude'];
-        if (latitude is! num || longitude is! num) return null;
+      return response
+          .map<RecyclingCenter?>((data) {
+            final latitude = data['latitude'];
+            final longitude = data['longitude'];
+            if (latitude is! num || longitude is! num) return null;
 
-        return RecyclingCenter(
-          name: data['name'] as String? ?? 'Recycling Center',
-          address: data['address'] as String? ?? 'Sibu, Sarawak',
-          location: LatLng(
-            latitude.toDouble(),
-            longitude.toDouble(),
-          ),
-          acceptedMaterials: (data['accepted_materials'] as List<dynamic>? ?? [])
-              .whereType<String>()
-              .toList(),
-          operatingHours: data['operating_hours'] as String? ?? '',
-        );
-      }).whereType<RecyclingCenter>().toList();
+            return RecyclingCenter(
+              name: data['name'] as String? ?? 'Recycling Center',
+              address: data['address'] as String? ?? 'Sibu, Sarawak',
+              location: LatLng(latitude.toDouble(), longitude.toDouble()),
+              acceptedMaterials:
+                  (data['accepted_materials'] as List<dynamic>? ?? [])
+                      .whereType<String>()
+                      .toList(),
+              operatingHours: data['operating_hours'] as String? ?? '',
+            );
+          })
+          .whereType<RecyclingCenter>()
+          .toList();
     } catch (e) {
       // Surface the query error when no fallback data is available.
       if (_fallbackCenters.isEmpty) rethrow;
@@ -200,29 +199,31 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
   }
 
   Future<List<CompostingShop>> _fetchCompostingShops() async {
-    try{
-    // Expected backend columns: id, name, address, latitude, longitude,
-    // shop_type (Hardware or Nursery), operating_hours, and is_verified.
-    final rows = await Supabase.instance.client
-        .from('composting_shops')
-        .select('id, name, address, latitude, longitude, shop_type, operating_hours, is_verified')
-        .eq('is_verified', true)
-        .order('name');
+    try {
+      // Expected backend columns: id, name, address, latitude, longitude,
+      // shop_type (Hardware or Nursery), operating_hours, and is_verified.
+      final rows = await Supabase.instance.client
+          .from('composting_shops')
+          .select(
+            'id, name, address, latitude, longitude, shop_type, operating_hours, is_verified',
+          )
+          .eq('is_verified', true)
+          .order('name');
 
-    return rows.map((row) {
-      final latitude = row['latitude'];
-      final longitude = row['longitude'];
-      return CompostingShop(
-        id: row['id']?.toString(),
-        name: row['name'] as String? ?? 'Composting shop',
-        address: row['address'] as String?,
-        latitude: latitude is num ? latitude.toDouble() : null,
-        longitude: longitude is num ? longitude.toDouble() : null,
-        shopType: row['shop_type'] as String? ?? '',
-        operatingHours: row['operating_hours'] as String?,
-        isVerified: row['is_verified'] as bool? ?? false,
-      );
-    }).toList();
+      return rows.map((row) {
+        final latitude = row['latitude'];
+        final longitude = row['longitude'];
+        return CompostingShop(
+          id: row['id']?.toString(),
+          name: row['name'] as String? ?? 'Composting shop',
+          address: row['address'] as String?,
+          latitude: latitude is num ? latitude.toDouble() : null,
+          longitude: longitude is num ? longitude.toDouble() : null,
+          shopType: row['shop_type'] as String? ?? '',
+          operatingHours: row['operating_hours'] as String?,
+          isVerified: row['is_verified'] as bool? ?? false,
+        );
+      }).toList();
     } catch (e) {
       debugPrint('Failed to load composting shops: $e');
       return [];
@@ -236,16 +237,19 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
         .order('sort_order')
         .order('name');
 
-    return rows.map<DisposalCategory?>((row) {
-      final name = row['name'] as String?;
-      final method = row['disposal_method'] as String?;
-      if (name == null || method == null) return null;
-      return DisposalCategory(
-        name: name,
-        method: method,
-        description: row['description'] as String?,
-      );
-    }).whereType<DisposalCategory>().toList();
+    return rows
+        .map<DisposalCategory?>((row) {
+          final name = row['name'] as String?;
+          final method = row['disposal_method'] as String?;
+          if (name == null || method == null) return null;
+          return DisposalCategory(
+            name: name,
+            method: method,
+            description: row['description'] as String?,
+          );
+        })
+        .whereType<DisposalCategory>()
+        .toList();
   }
 
   // Get the device's GPS position
@@ -300,9 +304,9 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
 
   void _showMessage(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _openExternal(Uri uri) async {
@@ -317,9 +321,11 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
 
   // Launch external map application for navigation
   Future<void> _launchNavigation(double lat, double lng) {
-    return _openExternal(Uri.parse(
-      'https://www.google.com/maps/dir/?api=1&destination=$lat,$lng&travelmode=driving',
-    ));
+    return _openExternal(
+      Uri.parse(
+        'https://www.google.com/maps/dir/?api=1&destination=$lat,$lng&travelmode=driving',
+      ),
+    );
   }
 
   double? _distanceTo(RecyclingCenter center) {
@@ -388,10 +394,7 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
                 'GPS Coordinates:\n'
                 'Latitude: ${center.location.latitude}\n'
                 'Longitude: ${center.location.longitude}',
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: Colors.blueGrey,
-                ),
+                style: const TextStyle(fontSize: 13, color: Colors.blueGrey),
               ),
               if (center.acceptedMaterials.isNotEmpty) ...[
                 const SizedBox(height: 12),
@@ -457,7 +460,10 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
             children: [
               Text(
                 shop.name,
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               const SizedBox(height: 8),
               Text(shop.shopType),
@@ -507,9 +513,7 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
             : const Color(0xFFE9F2EC),
         foregroundColor: selected ? Colors.white : const Color(0xFF1F7A52),
         padding: const EdgeInsets.symmetric(vertical: 10),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(999),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
       ),
     );
   }
@@ -548,7 +552,8 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
                       'x=${tile.coordinates.x}, y=${tile.coordinates.y}): '
                       '$error',
                     );
-                    if (stackTrace != null) debugPrintStack(stackTrace: stackTrace);
+                    if (stackTrace != null)
+                      debugPrintStack(stackTrace: stackTrace);
                   },
                 ),
                 MarkerLayer(
@@ -571,7 +576,9 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
                         ),
                       );
                     }),
-                    ...visibleShops.where((shop) => shop.location != null).map((shop) {
+                    ...visibleShops.where((shop) => shop.location != null).map((
+                      shop,
+                    ) {
                       final location = shop.location!;
                       final isHardware = shop.shopType == 'Hardware';
                       return Marker(
@@ -585,7 +592,9 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
                             message: '${shop.name} · ${shop.shopType}',
                             child: Icon(
                               isHardware ? Icons.hardware : Icons.local_florist,
-                              color: isHardware ? Colors.deepOrange : Colors.purple,
+                              color: isHardware
+                                  ? Colors.deepOrange
+                                  : Colors.purple,
                               size: 34,
                             ),
                           ),
@@ -672,7 +681,11 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
               const SizedBox(height: 6),
               const Text(
                 'Pick an item to see how it should be disposed of in Sibu.',
-                style: TextStyle(fontSize: 13, height: 1.4, color: Color(0xFF5D6F66)),
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.4,
+                  color: Color(0xFF5D6F66),
+                ),
               ),
               const SizedBox(height: 12),
               GridView.builder(
@@ -691,8 +704,7 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
                   return InkWell(
                     borderRadius: BorderRadius.circular(12),
                     onTap: () => setState(() {
-                      _selectedCategory =
-                          isSelected ? null : category.name;
+                      _selectedCategory = isSelected ? null : category.name;
                     }),
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 120),
@@ -859,6 +871,22 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
     return disposalMethodIcon(method);
   }
 
+  Future<void> _refreshDirectory() async {
+    final centersFuture = _fetchRecyclingCenters();
+    final shopsFuture = _fetchCompostingShops();
+    final categoriesFuture = _fetchDisposalCategories();
+    setState(() {
+      _centersFuture = centersFuture;
+      _shopsFuture = shopsFuture;
+      _categoriesFuture = categoriesFuture;
+    });
+    try {
+      await Future.wait([centersFuture, shopsFuture, categoriesFuture]);
+    } catch (_) {
+      // Errors are surfaced by the FutureBuilders below.
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -867,6 +895,13 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
         title: const Text('Disposal guide'),
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
+        actions: [
+          IconButton(
+            tooltip: 'Refresh locations',
+            onPressed: _refreshDirectory,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
       ),
       body: FutureBuilder<List<RecyclingCenter>>(
         future: _centersFuture,
@@ -883,217 +918,253 @@ class _MapDisposalScreenState extends State<MapDisposalScreen> {
             centers.sort((a, b) => _distanceTo(a)!.compareTo(_distanceTo(b)!));
           }
 
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-            children: [
-              FutureBuilder<List<CompostingShop>>(
-                future: _shopsFuture,
-                builder: (context, shopSnapshot) => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (shopSnapshot.connectionState == ConnectionState.waiting)
-                      const LinearProgressIndicator(color: Color(0xFF1F7A52)),
-                    _buildMap(centers, shopSnapshot.data ?? const <CompostingShop>[]),
-                    if (shopSnapshot.hasError)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Composting shops could not be loaded. Please try again later.',
-                              style: TextStyle(color: Colors.redAccent),
-                            ),
-                            TextButton(
-                              onPressed: () => setState(() {
-                                _shopsFuture = _fetchCompostingShops();
-                              }),
-                              child: const Text('Retry shop loading'),
-                            ),
-                          ],
-                        ),
-                      )
-                    else if (shopSnapshot.connectionState == ConnectionState.done &&
-                        (shopSnapshot.data?.isEmpty ?? true))
-                      const Padding(
-                        padding: EdgeInsets.only(top: 8),
-                        child: Text('No verified composting shops are listed yet.'),
+          return RefreshIndicator(
+            color: const Color(0xFF1F7A52),
+            onRefresh: _refreshDirectory,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+              children: [
+                FutureBuilder<List<CompostingShop>>(
+                  future: _shopsFuture,
+                  builder: (context, shopSnapshot) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (shopSnapshot.connectionState ==
+                          ConnectionState.waiting)
+                        const LinearProgressIndicator(color: Color(0xFF1F7A52)),
+                      _buildMap(
+                        centers,
+                        shopSnapshot.data ?? const <CompostingShop>[],
                       ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              if (snapshot.hasError) ...[
-                Text('Could not load verified recycling centres: ${snapshot.error}'),
-                TextButton(
-                  onPressed: () => setState(() {
-                    _centersFuture = _fetchRecyclingCenters();
-                  }),
-                  child: const Text('Try again'),
-                ),
-              ] else if (centers.isEmpty)
-                const Text('No verified recycling centres found yet.')
-              else
-                SurfaceCard(
-                  child: Column(
-                    children: centers.map((center) {
-                      return ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.recycling, color: Color(0xFF1F7A52)),
-                        title: Text(center.name),
-                        subtitle: Text(_distanceLabel(center)),
-                        onTap: () => _showCenterDetails(center),
-                      );
-                    }).toList(),
+                      if (shopSnapshot.hasError)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Composting shops could not be loaded. Please try again later.',
+                                style: TextStyle(color: Colors.redAccent),
+                              ),
+                              TextButton(
+                                onPressed: () => setState(() {
+                                  _shopsFuture = _fetchCompostingShops();
+                                }),
+                                child: const Text('Retry shop loading'),
+                              ),
+                            ],
+                          ),
+                        )
+                      else if (shopSnapshot.connectionState ==
+                              ConnectionState.done &&
+                          (shopSnapshot.data?.isEmpty ?? true))
+                        const Padding(
+                          padding: EdgeInsets.only(top: 8),
+                          child: Text(
+                            'No verified composting shops are listed yet.',
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-              const SizedBox(height: 16),
-              FutureBuilder<List<CompostingShop>>(
-                future: _shopsFuture,
-                builder: (context, shopSnapshot) {
-                  final allShops = shopSnapshot.data ?? const <CompostingShop>[];
-                  final visible = _shopFilter == null
-                      ? allShops
-                      : allShops
-                          .where((s) => s.shopType == _shopFilter)
-                          .toList();
-                  return SurfaceCard(
+                const SizedBox(height: 16),
+                if (snapshot.hasError) ...[
+                  Text(
+                    'Could not load verified recycling centres: ${snapshot.error}',
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() {
+                      _centersFuture = _fetchRecyclingCenters();
+                    }),
+                    child: const Text('Try again'),
+                  ),
+                ] else if (centers.isEmpty)
+                  const Text('No verified recycling centres found yet.')
+                else
+                  SurfaceCard(
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Composting supplies nearby',
-                          style: TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        const SizedBox(height: 6),
-                        const Text(
-                          'Browse verified hardware shops and nurseries listed in the directory.',
-                          style: TextStyle(fontSize: 13, height: 1.4, color: Color(0xFF5D6F66)),
-                        ),
-                        const SizedBox(height: 10),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _shopFilterChip(
-                                null,
-                                Icons.map_outlined,
-                                'All shops',
-                              ),
+                      children: centers.map((center) {
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(
+                            Icons.recycling,
+                            color: Color(0xFF1F7A52),
+                          ),
+                          title: Text(center.name),
+                          subtitle: Text(_distanceLabel(center)),
+                          onTap: () => _showCenterDetails(center),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                const SizedBox(height: 16),
+                FutureBuilder<List<CompostingShop>>(
+                  future: _shopsFuture,
+                  builder: (context, shopSnapshot) {
+                    final allShops =
+                        shopSnapshot.data ?? const <CompostingShop>[];
+                    final visible = _shopFilter == null
+                        ? allShops
+                        : allShops
+                              .where((s) => s.shopType == _shopFilter)
+                              .toList();
+                    return SurfaceCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Composting supplies nearby',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 6),
+                          const Text(
+                            'Browse verified hardware shops and nurseries listed in the directory.',
+                            style: TextStyle(
+                              fontSize: 13,
+                              height: 1.4,
+                              color: Color(0xFF5D6F66),
                             ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: _shopFilterChip(
-                                'Hardware',
-                                Icons.hardware_outlined,
-                                'Hardware',
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: _shopFilterChip(
-                                'Nursery',
-                                Icons.local_florist_outlined,
-                                'Nurseries',
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        if (shopSnapshot.connectionState == ConnectionState.waiting)
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 12),
-                            child: LinearProgressIndicator(color: Color(0xFF1F7A52)),
-                          )
-                        else if (visible.isEmpty)
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 12),
-                            child: Text('No verified shops match this filter yet.'),
-                          )
-                        else
-                          ...visible.map((shop) {
-                            final isHardware = shop.shopType == 'Hardware';
-                            final distance = _shopDistanceLabel(shop);
-                            return ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: CircleAvatar(
-                                backgroundColor: isHardware
-                                    ? const Color(0xFFFFF0E6)
-                                    : const Color(0xFFE9F2EC),
-                                child: Icon(
-                                  isHardware
-                                      ? Icons.hardware_outlined
-                                      : Icons.local_florist_outlined,
-                                  size: 20,
-                                  color: isHardware
-                                      ? Colors.deepOrange
-                                      : const Color(0xFF1F7A52),
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _shopFilterChip(
+                                  null,
+                                  Icons.map_outlined,
+                                  'All shops',
                                 ),
                               ),
-                              title: Text(
-                                shop.name,
-                                style: const TextStyle(fontWeight: FontWeight.w600),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: _shopFilterChip(
+                                  'Hardware',
+                                  Icons.hardware_outlined,
+                                  'Hardware',
+                                ),
                               ),
-                              subtitle: Text(
-                                [
-                                  if (shop.address?.isNotEmpty == true) shop.address!,
-                                  if (distance != null) distance,
-                                ].join(' · '),
-                                style: const TextStyle(fontSize: 12, height: 1.4),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: _shopFilterChip(
+                                  'Nursery',
+                                  Icons.local_florist_outlined,
+                                  'Nurseries',
+                                ),
                               ),
-                              trailing: const Icon(Icons.chevron_right),
-                              onTap: () => _showShopDetails(shop),
-                            );
-                          }),
-                      ],
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          if (shopSnapshot.connectionState ==
+                              ConnectionState.waiting)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 12),
+                              child: LinearProgressIndicator(
+                                color: Color(0xFF1F7A52),
+                              ),
+                            )
+                          else if (visible.isEmpty)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 12),
+                              child: Text(
+                                'No verified shops match this filter yet.',
+                              ),
+                            )
+                          else
+                            ...visible.map((shop) {
+                              final isHardware = shop.shopType == 'Hardware';
+                              final distance = _shopDistanceLabel(shop);
+                              return ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                leading: CircleAvatar(
+                                  backgroundColor: isHardware
+                                      ? const Color(0xFFFFF0E6)
+                                      : const Color(0xFFE9F2EC),
+                                  child: Icon(
+                                    isHardware
+                                        ? Icons.hardware_outlined
+                                        : Icons.local_florist_outlined,
+                                    size: 20,
+                                    color: isHardware
+                                        ? Colors.deepOrange
+                                        : const Color(0xFF1F7A52),
+                                  ),
+                                ),
+                                title: Text(
+                                  shop.name,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  [
+                                    if (shop.address?.isNotEmpty == true)
+                                      shop.address!,
+                                    if (distance != null) distance,
+                                  ].join(' · '),
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    height: 1.4,
+                                  ),
+                                ),
+                                trailing: const Icon(Icons.chevron_right),
+                                onTap: () => _showShopDetails(shop),
+                              );
+                            }),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 16),
+                _buildDisposalSuggestionCard(),
+                const SizedBox(height: 16),
+                // Upgraded: Interactive Home Composting Guide Card
+                SurfaceCard(
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFC8EBD3),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.eco_outlined,
+                        size: 20,
+                        color: Color(0xFF1F7A52),
+                      ),
                     ),
-                  );
-                },
-              ),
-              const SizedBox(height: 16),
-              _buildDisposalSuggestionCard(),
-              const SizedBox(height: 16),
-              // Upgraded: Interactive Home Composting Guide Card
-              SurfaceCard(
-                child: ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFC8EBD3),
-                      shape: BoxShape.circle,
+                    title: const Text(
+                      'Interactive Composting Guide',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF20352A),
+                      ),
                     ),
-                    child: const Icon(
-                      Icons.eco_outlined,
-                      size: 20,
-                      color: Color(0xFF1F7A52),
+                    subtitle: const Padding(
+                      padding: EdgeInsets.only(top: 4.0),
+                      child: Text(
+                        'Tap to learn how to manage Sibu organic waste at home.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF5D6F66),
+                        ),
+                      ),
                     ),
-                  ),
-                  title: const Text(
-                    'Interactive Composting Guide',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF20352A),
-                    ),
-                  ),
-                  subtitle: const Padding(
-                    padding: EdgeInsets.only(top: 4.0),
-                    child: Text(
-                      'Tap to learn how to manage Sibu organic waste at home.',
-                      style: TextStyle(fontSize: 12, color: Color(0xFF5D6F66)),
-                    ),
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const CompostingGuideScreen(),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const CompostingGuideScreen(),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           );
         },
       ),
@@ -1247,17 +1318,29 @@ class _CompostingGuideScreenState extends State<CompostingGuideScreen> {
                 Positioned(
                   left: 35,
                   top: 28,
-                  child: Icon(Icons.eco, size: 44, color: Colors.green.shade700),
+                  child: Icon(
+                    Icons.eco,
+                    size: 44,
+                    color: Colors.green.shade700,
+                  ),
                 ),
                 Positioned(
                   right: 36,
                   top: 38,
-                  child: Icon(Icons.grass, size: 42, color: Colors.green.shade600),
+                  child: Icon(
+                    Icons.grass,
+                    size: 42,
+                    color: Colors.green.shade600,
+                  ),
                 ),
                 Positioned(
                   left: 58,
                   bottom: 26,
-                  child: Icon(Icons.spa, size: 38, color: Colors.green.shade800),
+                  child: Icon(
+                    Icons.spa,
+                    size: 38,
+                    color: Colors.green.shade800,
+                  ),
                 ),
                 Container(
                   width: 118,
@@ -1321,7 +1404,10 @@ class _CompostingGuideScreenState extends State<CompostingGuideScreen> {
               backgroundColor: _forest,
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 16),
-              textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              textStyle: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),
@@ -1461,7 +1547,10 @@ class _CompostingGuideScreenState extends State<CompostingGuideScreen> {
                         Text(
                           'Meat, dairy products and oily food can attract pests '
                           'and create unpleasant smells.',
-                          style: TextStyle(height: 1.45, color: Color(0xFF5C514A)),
+                          style: TextStyle(
+                            height: 1.45,
+                            color: Color(0xFF5C514A),
+                          ),
                         ),
                       ],
                     ),
@@ -1542,11 +1631,17 @@ class _CompostingGuideScreenState extends State<CompostingGuideScreen> {
             foregroundColor: color,
             child: Icon(icon),
           ),
-          title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, color: _ink)),
+          title: Text(
+            title,
+            style: const TextStyle(fontWeight: FontWeight.w700, color: _ink),
+          ),
           childrenPadding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
           expandedCrossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(detail, style: const TextStyle(height: 1.5, color: Color(0xFF536257))),
+            Text(
+              detail,
+              style: const TextStyle(height: 1.5, color: Color(0xFF536257)),
+            ),
           ],
         ),
       ),
@@ -1595,7 +1690,11 @@ class _CompostingGuideScreenState extends State<CompostingGuideScreen> {
           const SizedBox(height: 8),
           const Text(
             'Quick check',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: _ink),
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              color: _ink,
+            ),
           ),
           const SizedBox(height: 4),
           const Text(
@@ -1626,16 +1725,21 @@ class _CompostingGuideScreenState extends State<CompostingGuideScreen> {
                             label: Text(isGreen ? 'Green' : 'Brown'),
                             selected: _answers[i] == isGreen,
                             selectedColor: _sage,
-                            onSelected: (_) => setState(() => _answers[i] = isGreen),
+                            onSelected: (_) =>
+                                setState(() => _answers[i] = isGreen),
                           ),
                       ],
                     ),
                     if (_answers.containsKey(i)) ...[
                       const SizedBox(height: 6),
                       Text(
-                        _answers[i] == _quiz[i].$2 ? 'That’s right!' : 'Not quite — try again.',
+                        _answers[i] == _quiz[i].$2
+                            ? 'That’s right!'
+                            : 'Not quite — try again.',
                         style: TextStyle(
-                          color: _answers[i] == _quiz[i].$2 ? _forest : const Color(0xFFAA563D),
+                          color: _answers[i] == _quiz[i].$2
+                              ? _forest
+                              : const Color(0xFFAA563D),
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -1739,8 +1843,8 @@ class _CompostingGuideScreenState extends State<CompostingGuideScreen> {
                             _page == pages.length - 1
                                 ? 'Finish'
                                 : (_page >= 2 && _page < 5
-                                    ? 'Next step'
-                                    : 'Next'),
+                                      ? 'Next step'
+                                      : 'Next'),
                           ),
                           style: FilledButton.styleFrom(
                             backgroundColor: _forest,
