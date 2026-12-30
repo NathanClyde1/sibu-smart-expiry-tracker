@@ -213,14 +213,19 @@ create table if not exists public.pantry_items (
   expiry_date date not null,
   quantity    integer not null default 1,
   image_url   text,
+  purchase_date date,
+  storage_location text,
   status      text not null default 'active',
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
 );
 
--- The pre-existing live table has no created_at.
+-- The pre-existing live table has no created_at / optional item fields.
 alter table public.pantry_items
   add column if not exists created_at timestamptz not null default now();
+alter table public.pantry_items
+  add column if not exists purchase_date date,
+  add column if not exists storage_location text;
 
 create index if not exists pantry_items_user_idx on public.pantry_items (user_id);
 

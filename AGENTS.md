@@ -144,7 +144,7 @@ repo is the full, idempotent definition — re-running it repairs grants and fil
 | `profiles` | `id`, `full_name`, `household_size`, `is_admin`, `created_at` | read own or admin; update own `full_name`/`household_size` only |
 | `recycling_centers` | `id`, `name`, `address`, `latitude`, `longitude`, `operating_hours`, `accepted_materials` (text[]), `notes`, `is_verified`, `created_at`, `updated_at` (plus legacy `center_type`, `is_active`) | public read; admin write |
 | `item_categories` | `id`, `name`, `disposal_method` (recycle/compost/general/special), `description`, `sort_order`, `created_at`, `updated_at` | public read; admin write |
-| `pantry_items` | `id`, `user_id`, `item_name`, `category`, `expiry_date`, `quantity`, `image_url`, `status`, `created_at`, `updated_at` | owner only (`auth.uid() = user_id`) |
+| `pantry_items` | `id`, `user_id`, `item_name`, `category`, `expiry_date`, `purchase_date` (nullable), `storage_location` (nullable), `quantity`, `image_url`, `status`, `created_at`, `updated_at` | owner only (`auth.uid() = user_id`) |
 
 Things that will bite if forgotten:
 
