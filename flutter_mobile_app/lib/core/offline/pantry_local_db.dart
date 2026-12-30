@@ -66,10 +66,15 @@ class PantryLocalDb {
   Future<void> replaceCache(Iterable<Map<String, dynamic>> rows) async {
     final db = await database;
     await db.transaction((txn) async {
-      // Keep unsynced offline rows until their queued write has been flushed.
+      // Keep unsynced offline rows until their queued write has been flushed,
+      // and overwrite any local 'pending' row once its synced version arrives.
       await txn.delete('pantry_cache', where: "sync_status != 'pending'");
       for (final row in rows) {
-        await txn.insert('pantry_cache', _cacheRow(row));
+        await txn.insert(
+          'pantry_cache',
+          _cacheRow(row),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
       }
     });
   }
