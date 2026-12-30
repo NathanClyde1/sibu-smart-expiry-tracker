@@ -558,9 +558,13 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
                     borderRadius: BorderRadius.circular(10),
                   ),
                   clipBehavior: Clip.antiAlias,
-                  child: spec.illustration != null
-                      ? Image.asset(spec.illustration!, fit: BoxFit.cover)
-                      : Icon(spec.icon, size: 20, color: spec.iconColor),
+                  child: item.imageUrl != null
+                      ? Image.network(
+                          item.imageUrl!,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => _categoryArtwork(spec),
+                        )
+                      : _categoryArtwork(spec),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -621,6 +625,12 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
         ),
       ),
     );
+  }
+
+  Widget _categoryArtwork(FoodCategorySpec spec) {
+    return spec.illustration != null
+        ? Image.asset(spec.illustration!, fit: BoxFit.cover)
+        : Icon(spec.icon, size: 20, color: spec.iconColor);
   }
 
   Future<void> _markUsed(PantryItem item) async {
