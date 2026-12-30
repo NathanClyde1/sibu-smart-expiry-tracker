@@ -7,16 +7,16 @@ Context for anyone (human or AI) picking this repo up.
 **Keep & Clear** (Smart Expiry and Local Disposal Guide) — an app for households in Sibu, Sarawak, to waste less
 food and dispose of what is left correctly.
 
-The full concept has six parts. **Only the first two are built:**
+All six core parts are built and verified on device:
 
 | Part | Status |
 | --- | --- |
 | Secure authentication | built — Supabase Auth for both households (mobile) and admins (console) |
-| Web admin backend (Sibu recycling centres, item categories) | built — React SPA talking directly to Supabase |
-| Flutter mobile client (login, register, account) | written, **not compiled** — no Flutter SDK on the build machine |
-| Pantry / expiry tracker | not started |
-| SQLite offline cache + notifications | not started |
-| GPS map of recycling centres | not started |
+| Web admin backend (recycling centres, composting shops, item categories) | built — React SPA on Vercel talking directly to Supabase |
+| Flutter mobile client (login, register, account) | built and running on Android (release APK verified) |
+| Pantry / expiry tracker (CRUD, camera/gallery upload, ML Kit OCR) | built — photos stored in `pantry-images` bucket |
+| SQLite offline cache + notifications | built — `pantry_cache` + `pending_ops` FIFO replay; 3-day/1-day local alerts |
+| GPS map of recycling centres + composting shops | built — `flutter_map` (OpenStreetMap) + `geolocator`, verified Sibu pins |
 
 ## One backend: Supabase
 

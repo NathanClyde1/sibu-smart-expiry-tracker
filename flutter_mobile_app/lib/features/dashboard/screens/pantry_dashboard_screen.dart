@@ -71,6 +71,17 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
     });
   }
 
+  /// Pull-to-refresh also replays any offline writes still in the local queue.
+  Future<void> _refreshItems() async {
+    final next = _fetchItems();
+    setState(() => _itemsFuture = next);
+    try {
+      await next;
+    } catch (_) {
+      // Error state is rendered by the FutureBuilder above.
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -195,52 +206,57 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
         .where((item) => item.daysUntilExpiry >= 0 && item.daysUntilExpiry <= 3)
         .length;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
-      children: [
-        _buildHero(items),
-        const SizedBox(height: 16),
-        Row(
-          children: [
-            PantrySummaryCard(
-              title: 'In pantry',
-              value: '${items.length}',
-              caption: 'currently tracked',
-              icon: Icons.inventory_2_outlined,
-              color: AppColors.brandGreen,
-            ),
-            const SizedBox(width: 12),
-            PantrySummaryCard(
-              title: 'Expiring soon',
-              value: '$expiringSoon',
-              caption: 'within 3 days',
-              icon: Icons.schedule_rounded,
-              color: AppColors.warning,
-            ),
-          ],
-        ),
-        const SizedBox(height: 24),
-        _buildSectionHeader('Use today', useToday.length),
-        const SizedBox(height: 10),
-        if (useToday.isEmpty)
-          _buildEcoTip()
-        else
-          ...useToday.map(_buildUseTodayTile),
-        const SizedBox(height: 20),
-        _buildSectionHeader('This week', thisWeek.length),
-        const SizedBox(height: 10),
-        if (thisWeek.isEmpty)
-          const _EmptyNote(text: 'Nothing expiring this week.')
-        else
-          ...thisWeek.map((item) => _buildCompactRow(item)),
-        const SizedBox(height: 20),
-        _buildSectionHeader('Fresh', fresh.length),
-        const SizedBox(height: 10),
-        if (fresh.isEmpty)
-          _buildFreshEmptyState()
-        else
-          ...fresh.map((item) => _buildCompactRow(item)),
-      ],
+    return RefreshIndicator(
+      color: AppColors.brandGreen,
+      onRefresh: _refreshItems,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
+        children: [
+          _buildHero(items),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              PantrySummaryCard(
+                title: 'In pantry',
+                value: '${items.length}',
+                caption: 'currently tracked',
+                icon: Icons.inventory_2_outlined,
+                color: AppColors.brandGreen,
+              ),
+              const SizedBox(width: 12),
+              PantrySummaryCard(
+                title: 'Expiring soon',
+                value: '$expiringSoon',
+                caption: 'within 3 days',
+                icon: Icons.schedule_rounded,
+                color: AppColors.warning,
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          _buildSectionHeader('Use today', useToday.length),
+          const SizedBox(height: 10),
+          if (useToday.isEmpty)
+            _buildEcoTip()
+          else
+            ...useToday.map(_buildUseTodayTile),
+          const SizedBox(height: 20),
+          _buildSectionHeader('This week', thisWeek.length),
+          const SizedBox(height: 10),
+          if (thisWeek.isEmpty)
+            const _EmptyNote(text: 'Nothing expiring this week.')
+          else
+            ...thisWeek.map((item) => _buildCompactRow(item)),
+          const SizedBox(height: 20),
+          _buildSectionHeader('Fresh', fresh.length),
+          const SizedBox(height: 10),
+          if (fresh.isEmpty)
+            _buildFreshEmptyState()
+          else
+            ...fresh.map((item) => _buildCompactRow(item)),
+        ],
+      ),
     );
   }
 
@@ -757,9 +773,7 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
           Navigator.of(context).pop();
           _reloadItems();
           if (PantryRepository.lastWriteWasOfflineFlag) {
-            _showMessage(
-              'Saved offline — will sync when you are back online.',
-            );
+            _showMessage('Saved offline — will sync when you are back online.');
           }
         },
       ),

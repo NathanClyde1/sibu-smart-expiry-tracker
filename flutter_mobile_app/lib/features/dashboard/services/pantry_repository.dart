@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -37,6 +38,19 @@ abstract interface class PantryRepository {
 /// them later.
 const int archiveGraceDays = 3;
 
+/// Generates a valid RFC-4122 v4 UUID for offline-created rows, since
+/// `pantry_items.id` is a Postgres uuid column.
+String generateUuidV4() {
+  final rng = Random.secure();
+  final bytes = List<int>.generate(16, (_) => rng.nextInt(256));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  String hex(int b) => b.toRadixString(16).padLeft(2, '0');
+  final s = bytes.map(hex).join();
+  return '${s.substring(0, 8)}-${s.substring(8, 12)}-'
+      '${s.substring(12, 16)}-${s.substring(16, 20)}-${s.substring(20)}';
+}
+
 class _SupabasePantryRepository implements PantryRepository {
   /// Set by the most recent write so the UI can tell the user their change
   /// was queued locally instead of synced.
@@ -50,12 +64,12 @@ class _SupabasePantryRepository implements PantryRepository {
       '${date.day.toString().padLeft(2, '0')}';
 
   Map<String, dynamic> _payloadFor(ManualPantryItemDraft draft) => {
-        'item_name': draft.name,
-        'category': draft.category,
-        'expiry_date': _formatDate(draft.expiryDate),
-        'quantity': draft.quantity,
-        'status': 'active',
-      };
+    'item_name': draft.name,
+    'category': draft.category,
+    'expiry_date': _formatDate(draft.expiryDate),
+    'quantity': draft.quantity,
+    'status': 'active',
+  };
 
   /// Storage bucket for pantry photos. Public read; writes are restricted by
   /// storage policy to `/<user id>/...` paths (see supabase/schema.sql).
@@ -69,9 +83,10 @@ class _SupabasePantryRepository implements PantryRepository {
   ) async {
     final ext = localPath.split('.').last.toLowerCase();
     final contentType = ext == 'png' ? 'image/png' : 'image/jpeg';
-    final path =
-        '$userId/${DateTime.now().microsecondsSinceEpoch}.$ext';
-    await client.storage.from(_imagesBucket).upload(
+    final path = '$userId/${DateTime.now().microsecondsSinceEpoch}.$ext';
+    await client.storage
+        .from(_imagesBucket)
+        .upload(
           path,
           File(localPath),
           fileOptions: FileOptions(contentType: contentType, upsert: true),
@@ -116,7 +131,8 @@ class _SupabasePantryRepository implements PantryRepository {
     final rows = await client
         .from('pantry_items')
         .select(
-            'id, item_name, expiry_date, category, quantity, status, image_url')
+          'id, item_name, expiry_date, category, quantity, status, image_url',
+        )
         .eq('user_id', userId)
         .eq('status', 'active')
         .order('expiry_date');
@@ -153,13 +169,23 @@ class _SupabasePantryRepository implements PantryRepository {
                 .eq('id', itemId)
                 .eq('user_id', userId);
         }
+        // Remove each op as soon as it succeeds so a later failure never
+        // replays (and duplicate-key-blocks) operations that already landed.
+        await _local.removePendingOp(op['seq'] as int);
+      } on PostgrestException catch (e) {
+        // A retried insert that already landed (unique_violation) is done.
+        if (kind == 'insert' && e.code == '23505') {
+          await _local.removePendingOp(op['seq'] as int);
+          continue;
+        }
+        // Still unreachable or a server-side rejection: keep the remaining
+        // queue intact and retry on the next load.
+        return;
       } on Exception {
-        // Still unreachable or a server-side rejection: leave the queue
-        // intact and retry on the next load.
+        // Still unreachable or a network failure: leave remaining ops queued.
         return;
       }
     }
-    await _local.clearPendingOps();
   }
 
   Map<String, dynamic> _decodePayload(Object? raw) {
@@ -174,12 +200,18 @@ class _SupabasePantryRepository implements PantryRepository {
   /// else (socket errors, DNS failures, timeouts) is treated as offline.
   bool _isNetworkError(Object error) {
     if (error is PostgrestException) return error.code == null;
-    return error is SocketException || error is HttpException || error is TimeoutException;
+    return error is SocketException ||
+        error is HttpException ||
+        error is TimeoutException;
   }
 
-  Future<void> _archiveExpiredItems(SupabaseClient client, String userId) async {
-    final cutoff =
-        DateTime.now().subtract(const Duration(days: archiveGraceDays));
+  Future<void> _archiveExpiredItems(
+    SupabaseClient client,
+    String userId,
+  ) async {
+    final cutoff = DateTime.now().subtract(
+      const Duration(days: archiveGraceDays),
+    );
     final cutoffDate = _formatDate(cutoff);
 
     await client
@@ -226,7 +258,7 @@ class _SupabasePantryRepository implements PantryRepository {
         ..._payloadFor(draft),
         if (draft.imageUrl != null) 'image_url': draft.imageUrl,
       };
-      final localId = 'local-${DateTime.now().microsecondsSinceEpoch}';
+      final localId = generateUuidV4();
       await _local.upsertCacheRow({
         'id': localId,
         ...offlinePayload,
@@ -267,8 +299,11 @@ class _SupabasePantryRepository implements PantryRepository {
         ..._payloadFor(draft),
         if (draft.imageUrl != null) 'image_url': draft.imageUrl,
       };
-      await _local.upsertCacheRow(
-          {'id': id, ...offlinePayload, 'sync_status': 'pending'});
+      await _local.upsertCacheRow({
+        'id': id,
+        ...offlinePayload,
+        'sync_status': 'pending',
+      });
       await _local.enqueueOp('update', id, payload: offlinePayload);
     }
   }
@@ -283,7 +318,11 @@ class _SupabasePantryRepository implements PantryRepository {
 
     lastWriteWasOffline = false;
     try {
-      await client.from('pantry_items').delete().eq('id', id).eq('user_id', user.id);
+      await client
+          .from('pantry_items')
+          .delete()
+          .eq('id', id)
+          .eq('user_id', user.id);
     } on Exception catch (e) {
       if (!_isNetworkError(e)) rethrow;
       lastWriteWasOffline = true;

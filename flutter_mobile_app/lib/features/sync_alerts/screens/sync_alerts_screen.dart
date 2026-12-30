@@ -132,7 +132,7 @@ class _SyncAlertsScreenState extends State<SyncAlertsScreen> {
                     children: [
                       Flexible(
                         child: Text(
-                          'Weekly waste summary',
+                          'Weekly summary',
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: Color(0xFF20352A),
@@ -158,8 +158,8 @@ class _SyncAlertsScreenState extends State<SyncAlertsScreen> {
           Center(
             child: TextButton.icon(
               onPressed: () async {
-                final error =
-                    await ExpiryNotificationService.instance.showTestNotification();
+                final error = await ExpiryNotificationService.instance
+                    .showTestNotification();
                 if (!context.mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(

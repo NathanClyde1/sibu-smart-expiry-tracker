@@ -9,10 +9,39 @@ to the **same Supabase project** — the admin console calls it directly from th
 row-level security (see `supabase/schema.sql`) decides who may read or write what. There is no
 other backend.
 
-**Built so far:** secure authentication (Supabase, household and admin), the web admin dashboard
-(centres, categories, overview), and the shared cloud schema (`profiles`, `recycling_centers`,
-`item_categories`, `pantry_items` with RLS and seed data). The pantry UI, offline cache,
-notifications and map are in progress.
+- Live web admin console: <https://sibu-smart-expiry-tracker.vercel.app/>
+
+**Built and working:**
+- **Secure Auth:** Supabase Auth (email/password) for households and admins, backed by Postgres
+  row-level security (`auth.uid() = user_id`) and an admin-only RPC gate (`public.is_admin()`).
+- **Reactive Pantry Dashboard:** repository pattern (`PantryRepository`) with a `FutureBuilder`
+  view model layer over Supabase — grouped into *Use today / This week / Fresh* with pull-to-refresh.
+  CRUD validated in-app; photos picked from camera or gallery, OCR label scanning on-device via ML Kit,
+  uploaded to Supabase Storage (`pantry-images` bucket).
+- **Local Offline Cache + Sync:** `sqflite` SQLite mirror (`pantry_cache`) plus a FIFO `pending_ops`
+  write queue. Offline reads serve the last synced snapshot; offline inserts/updates/deletes queue
+  locally and replay to Supabase (via PostgREST over HTTPS) on reconnect / pull-to-refresh.
+- **Asynchronous Notifications:** `flutter_local_notifications` + `timezone` schedules 3-day and
+  1-day expiry reminders at 09:00 local time, with per-toggle settings and a preview action.
+- **Location-Aware Disposal Map:** `flutter_map` (OpenStreetMap tiles, no paid API key) + `geolocator`
+  plots verified recycling centres, hardware shops, and nurseries from Supabase and computes the
+  nearest facility from the user's GPS position. Falls back to a Sibu view when the user is far away.
+- **Web Admin Console:** React + Vite SPA hosted on Vercel — overview, recycling centre CRUD,
+  composting shop CRUD, and item category CRUD, writing straight to Supabase so the app sees updates
+  on refresh.
+
+## Building a release APK
+
+```bash
+cd flutter_mobile_app
+flutter pub get
+flutter test
+flutter build apk --release --split-per-abi
+# installable arm64 binary: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+```
+
+Note: keep R8 minification disabled (as committed in `android/app/build.gradle.kts`) — minifying
+ML Kit's bundled classes causes a native startup crash on release builds.
 
 ## Quick start
 

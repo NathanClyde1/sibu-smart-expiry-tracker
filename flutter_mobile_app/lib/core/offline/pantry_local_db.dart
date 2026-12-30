@@ -54,7 +54,8 @@ class PantryLocalDb {
         if (oldVersion < 3) {
           // v3 (and v2 upgrades): cache rows may carry the photo URL of the item.
           await db.execute(
-              'ALTER TABLE pantry_cache ADD COLUMN image_url TEXT');
+            'ALTER TABLE pantry_cache ADD COLUMN image_url TEXT',
+          );
         }
       },
     );
@@ -65,7 +66,8 @@ class PantryLocalDb {
   Future<void> replaceCache(Iterable<Map<String, dynamic>> rows) async {
     final db = await database;
     await db.transaction((txn) async {
-      await txn.delete('pantry_cache');
+      // Keep unsynced offline rows until their queued write has been flushed.
+      await txn.delete('pantry_cache', where: "sync_status != 'pending'");
       for (final row in rows) {
         await txn.insert('pantry_cache', _cacheRow(row));
       }
@@ -74,8 +76,11 @@ class PantryLocalDb {
 
   Future<void> upsertCacheRow(Map<String, dynamic> row) async {
     final db = await database;
-    await db.insert('pantry_cache', _cacheRow(row),
-        conflictAlgorithm: ConflictAlgorithm.replace);
+    await db.insert(
+      'pantry_cache',
+      _cacheRow(row),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
   }
 
   Future<List<Map<String, dynamic>>> readCache() async {
@@ -121,6 +126,11 @@ class PantryLocalDb {
   Future<List<Map<String, dynamic>>> readPendingOps() async {
     final db = await database;
     return db.query('pending_ops', orderBy: 'seq');
+  }
+
+  Future<void> removePendingOp(int seq) async {
+    final db = await database;
+    await db.delete('pending_ops', where: 'seq = ?', whereArgs: [seq]);
   }
 
   Future<void> clearPendingOps() async {
