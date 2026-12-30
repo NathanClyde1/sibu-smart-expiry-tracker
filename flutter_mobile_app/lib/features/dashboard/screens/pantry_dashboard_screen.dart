@@ -7,6 +7,7 @@ import '../../../core/widgets/surface_card.dart';
 import '../models/pantry_item.dart';
 import '../../../core/notifications/expiry_notification_service.dart';
 import '../services/pantry_repository.dart';
+import '../viewmodels/pantry_view_model.dart';
 import '../widgets/add_item_options_sheet.dart';
 import 'camera_capture_screen.dart';
 import '../widgets/manual_entry_sheet.dart';
@@ -40,45 +41,38 @@ class PantryDashboardScreen extends StatefulWidget {
 }
 
 class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
-  late Future<List<PantryItem>> _itemsFuture;
+  late final PantryViewModel _viewModel;
 
   @override
   void initState() {
     super.initState();
-    _itemsFuture = _fetchItems();
+    _viewModel = PantryViewModel(
+      repository: widget.supabaseRepository ?? PantryRepository.supabase(),
+      isAuthenticated: widget.isAuthenticated,
+    );
   }
 
   @override
   void didUpdateWidget(covariant PantryDashboardScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.isAuthenticated != oldWidget.isAuthenticated) {
-      _itemsFuture = _fetchItems();
+      _viewModel.setAuthenticated(widget.isAuthenticated);
     }
   }
 
-  Future<List<PantryItem>> _fetchItems() {
-    if (!widget.isAuthenticated) {
-      return Future.error(StateError('Sign in to view your pantry items.'));
-    }
-
-    final repository = widget.supabaseRepository ?? PantryRepository.supabase();
-    return repository.fetchItems();
+  @override
+  void dispose() {
+    _viewModel.dispose();
+    super.dispose();
   }
 
-  void _reloadItems() {
-    setState(() {
-      _itemsFuture = _fetchItems();
-    });
-  }
-
-  /// Pull-to-refresh also replays any offline writes still in the local queue.
+  /// Pull-to-refresh replays offline writes inside the repository and updates
+  /// the ViewModel once fresh data is available.
   Future<void> _refreshItems() async {
-    final next = _fetchItems();
-    setState(() => _itemsFuture = next);
     try {
-      await next;
+      await _viewModel.refresh();
     } catch (_) {
-      // Error state is rendered by the FutureBuilder above.
+      // Errors are surfaced through the ViewModel's errorMessage state.
     }
   }
 
@@ -91,16 +85,17 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
           children: [
             _buildHeader(),
             Expanded(
-              child: FutureBuilder<List<PantryItem>>(
-                future: _itemsFuture,
-                builder: (context, snapshot) {
-                  if (snapshot.hasError) {
+              child: ListenableBuilder(
+                listenable: _viewModel,
+                builder: (context, _) {
+                  if (_viewModel.errorMessage != null &&
+                      _viewModel.items.isEmpty) {
                     return _LoadError(
-                      message: snapshot.error.toString(),
-                      onRetry: _reloadItems,
+                      message: _viewModel.errorMessage!,
+                      onRetry: _viewModel.refresh,
                     );
                   }
-                  if (!snapshot.hasData) {
+                  if (_viewModel.isInitialLoading) {
                     return const Center(
                       child: CircularProgressIndicator(
                         color: AppColors.brandGreen,
@@ -108,7 +103,7 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
                     );
                   }
 
-                  return _buildDashboard(snapshot.data!);
+                  return _buildDashboard(_viewModel.items);
                 },
               ),
             ),
@@ -212,14 +207,10 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
   }
 
   Widget _buildDashboard(List<PantryItem> items) {
-    final useToday = items.where((item) => item.daysUntilExpiry <= 0).toList();
-    final thisWeek = items
-        .where((item) => item.daysUntilExpiry >= 1 && item.daysUntilExpiry <= 7)
-        .toList();
-    final fresh = items.where((item) => item.daysUntilExpiry > 7).toList();
-    final expiringSoon = items
-        .where((item) => item.daysUntilExpiry >= 0 && item.daysUntilExpiry <= 3)
-        .length;
+    final useToday = _viewModel.useToday;
+    final thisWeek = _viewModel.thisWeek;
+    final fresh = _viewModel.fresh;
+    final expiringSoon = _viewModel.expiringSoonCount;
 
     return RefreshIndicator(
       color: AppColors.brandGreen,
@@ -228,7 +219,7 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
         children: [
-          _buildHero(items),
+          _buildHero(),
           const SizedBox(height: 16),
           Row(
             children: [
@@ -275,23 +266,9 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
     );
   }
 
-  Widget _buildHero(List<PantryItem> items) {
-    final useToday = items.where((item) => item.daysUntilExpiry <= 0).toList();
-    final soon = items
-        .where((item) => item.daysUntilExpiry >= 1 && item.daysUntilExpiry <= 3)
-        .toList();
-
-    final (headline, subtitle) = useToday.isNotEmpty
-        ? (
-            '${useToday.length} ${useToday.length == 1 ? 'item' : 'items'} to use today',
-            'Use ${useToday.first.name} first.',
-          )
-        : soon.isNotEmpty
-        ? (
-            '${soon.length} ${soon.length == 1 ? 'item' : 'items'} expiring soon',
-            '${soon.first.name} goes first — within ${soon.first.daysUntilExpiry} day${soon.first.daysUntilExpiry == 1 ? '' : 's'}.',
-          )
-        : ('All clear for today', 'Nothing is about to spoil. Nice one.');
+  Widget _buildHero() {
+    final headline = _viewModel.heroHeadline;
+    final subtitle = _viewModel.heroSubtitle;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
@@ -640,11 +617,9 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
 
   Future<void> _markUsed(PantryItem item) async {
     try {
-      final repository =
-          widget.supabaseRepository ?? PantryRepository.supabase();
-      await repository.deleteItem(item.id);
+      await _viewModel.deleteItem(item);
       await ExpiryNotificationService.instance.cancelForItem(item.id);
-      _reloadItems();
+      if (!mounted) return;
       _showMessage('Marked "${item.name}" as used.');
     } catch (e) {
       _showMessage(
@@ -687,12 +662,9 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
     if (shouldDelete != true || !mounted) return;
 
     try {
-      final repository =
-          widget.supabaseRepository ?? PantryRepository.supabase();
-      await repository.deleteItem(item.id);
+      await _viewModel.deleteItem(item);
       await ExpiryNotificationService.instance.cancelForItem(item.id);
       if (!mounted) return;
-      _reloadItems();
       _showMessage('Deleted "${item.name}".');
     } catch (e) {
       if (!mounted) return;
@@ -763,15 +735,7 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
         initialPhoto: initialPhoto,
         onSave: (draft) async {
           try {
-            final repository =
-                widget.supabaseRepository ?? PantryRepository.supabase();
-            final String itemId;
-            if (item == null) {
-              itemId = await repository.addItem(draft);
-            } else {
-              await repository.updateItem(item.id, draft);
-              itemId = item.id;
-            }
+            final itemId = await _viewModel.saveItem(draft, existing: item);
             await ExpiryNotificationService.instance.scheduleForItem(
               itemId: itemId,
               itemName: draft.name,
@@ -786,7 +750,6 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
           }
           if (!mounted) return;
           Navigator.of(context).pop();
-          _reloadItems();
           if (PantryRepository.lastWriteWasOfflineFlag) {
             _showMessage('Saved offline — will sync when you are back online.');
           }
