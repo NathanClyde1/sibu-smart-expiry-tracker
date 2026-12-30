@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { createCentre, deleteCentre, listCentres, updateCentre, type Centre } from '../api';
+import { createCentre, deleteCentre, geocodeAddress, listCentres, updateCentre, type Centre } from '../api';
 import { Field, Modal } from '../components/Modal';
 
 interface Draft {
@@ -44,6 +44,23 @@ export default function Centres() {
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [error, setError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [geocoding, setGeocoding] = useState(false);
+  const [geoNote, setGeoNote] = useState<string | null>(null);
+
+  async function autoFillCoordinates() {
+    setFormError(null);
+    setGeoNote(null);
+    setGeocoding(true);
+    try {
+      const found = await geocodeAddress(draft.address);
+      setDraft((current) => ({ ...current, latitude: found.latitude, longitude: found.longitude }));
+      setGeoNote(`Pinned: ${found.displayName}`);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Could not look up address');
+    } finally {
+      setGeocoding(false);
+    }
+  }
   const [busy, setBusy] = useState(false);
 
   async function load() {
@@ -282,6 +299,13 @@ export default function Centres() {
                   onChange={(event) => setDraft({ ...draft, longitude: event.target.value })}
                 />
               </Field>
+            </div>
+
+            <div style={{ marginTop: '-4px', marginBottom: '12px' }}>
+              <button type="button" className="btn btn-quiet" onClick={() => void autoFillCoordinates()} disabled={geocoding}>
+                {geocoding ? 'Locating address…' : '📍 Auto-fill coordinates from address'}
+              </button>
+              {geoNote && <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>{geoNote}</div>}
             </div>
 
             <Field label="Opening hours" hint="Leave blank if unknown.">

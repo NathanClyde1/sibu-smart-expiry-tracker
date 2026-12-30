@@ -430,3 +430,43 @@ export async function getStats(): Promise<Stats> {
     households: households.count ?? 0,
   };
 }
+
+
+/**
+ * Free address-to-coordinate lookup via OpenStreetMap Nominatim (no API key).
+ * Appends Sibu/Sarawak context when omitted, and falls back to a simpler
+ * street query if a lot/unit number confuses the search.
+ */
+export async function geocodeAddress(
+  address: string,
+): Promise<{ latitude: string; longitude: string; displayName: string }> {
+  const clean = address.trim();
+  if (clean.length < 4) throw new Error('Type the address first so we can locate it.');
+
+  const withSibu = /sibu/i.test(clean) ? clean : `${clean}, Sibu, Sarawak`;
+  const simplified = clean
+    .replace(/^(no\.?\s*[\w-]+,\s*|lot\s*[\w-]+,\s*)/i, '')
+    .replace(/\d{5}/, '')
+    .trim();
+  const fallback = /sibu/i.test(simplified) ? simplified : `${simplified}, Sibu, Sarawak`;
+
+  const queries = Array.from(new Set([withSibu, fallback]));
+  for (const q of queries) {
+    const params = new URLSearchParams({ format: 'json', limit: '1', countrycodes: 'my', q });
+    const res = await fetch(`https://nominatim.openstreetmap.org/search?${params.toString()}`);
+    if (!res.ok) {
+      throw new Error('Map lookup service unavailable right now. Try again or enter coordinates manually.');
+    }
+    const results = (await res.json()) as Array<{ lat: string; lon: string; display_name: string }>;
+    if (results.length > 0) {
+      return {
+        latitude: Number(results[0].lat).toFixed(6),
+        longitude: Number(results[0].lon).toFixed(6),
+        displayName: results[0].display_name,
+      };
+    }
+  }
+  throw new Error(
+    'Could not find that exact address on OpenStreetMap. Try a nearby main road + Sibu, or enter coordinates manually.',
+  );
+}

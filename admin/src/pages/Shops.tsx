@@ -8,6 +8,7 @@ import {
   type ShopType,
 } from '../api';
 import { Field, Modal } from '../components/Modal';
+import { geocodeAddress } from '../api';
 
 interface Draft {
   name: string;
@@ -48,6 +49,23 @@ export default function Shops() {
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [error, setError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [geocoding, setGeocoding] = useState(false);
+  const [geoNote, setGeoNote] = useState<string | null>(null);
+
+  async function autoFillCoordinates() {
+    setFormError(null);
+    setGeoNote(null);
+    setGeocoding(true);
+    try {
+      const found = await geocodeAddress(draft.address);
+      setDraft((current) => ({ ...current, latitude: found.latitude, longitude: found.longitude }));
+      setGeoNote(`Pinned: ${found.displayName}`);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Could not look up address');
+    } finally {
+      setGeocoding(false);
+    }
+  }
   const [busy, setBusy] = useState(false);
 
   async function load() {
@@ -273,6 +291,13 @@ export default function Shops() {
                   onChange={(event) => setDraft({ ...draft, longitude: event.target.value })}
                 />
               </Field>
+            </div>
+
+            <div style={{ marginTop: '-4px', marginBottom: '12px' }}>
+              <button type="button" className="btn btn-quiet" onClick={() => void autoFillCoordinates()} disabled={geocoding}>
+                {geocoding ? 'Locating address…' : '📍 Auto-fill coordinates from address'}
+              </button>
+              {geoNote && <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>{geoNote}</div>}
             </div>
 
             <Field label="Shop type" hint="Hardware sells bins and tools; Nursery sells worms and starters.">
