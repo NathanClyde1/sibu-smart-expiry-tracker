@@ -158,25 +158,38 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
               ],
             ),
           ),
-          Tooltip(
-            message: widget.isAuthenticated
-                ? 'Pantry synced with Supabase'
-                : 'Sign in to sync your pantry',
-            child: Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: Icon(
-                widget.isAuthenticated
-                    ? Icons.cloud_done_rounded
-                    : Icons.cloud_off_outlined,
-                size: 20,
-                color: widget.isAuthenticated
-                    ? AppColors.brandGreen
-                    : AppColors.onSurfaceMuted,
-              ),
-            ),
+          ValueListenableBuilder<bool>(
+            valueListenable: PantryRepository.offlineListenable,
+            builder: (context, isOffline, _) {
+              final synced = widget.isAuthenticated && !isOffline;
+              return Tooltip(
+                message: !widget.isAuthenticated
+                    ? 'Sign in to sync your pantry'
+                    : isOffline
+                    ? 'Offline — showing locally saved pantry'
+                    : 'Pantry synced with Supabase',
+                child: SizedBox(
+                  width: 40,
+                  height: 40,
+                  child: Center(
+                    child: Icon(
+                      synced
+                          ? Icons.cloud_done_rounded
+                          : Icons.cloud_off_outlined,
+                      size: 20,
+                      color: synced
+                          ? AppColors.brandGreen
+                          : AppColors.onSurfaceMuted,
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
           IconButton(
             tooltip: 'Notifications',
+            constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+            padding: EdgeInsets.zero,
             onPressed:
                 widget.onOpenAlerts ??
                 () => _showMessage('Notifications are not connected yet.'),
@@ -185,6 +198,8 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
           ),
           IconButton(
             tooltip: 'Account',
+            constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+            padding: EdgeInsets.zero,
             onPressed: widget.onOpenAccount,
             icon: const Icon(
               Icons.person_outline_rounded,

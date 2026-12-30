@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/offline/pantry_local_db.dart';
@@ -30,6 +32,11 @@ abstract interface class PantryRepository {
   /// True when the most recent write was queued locally (device offline).
   static bool get lastWriteWasOfflineFlag =>
       _SupabasePantryRepository.lastWriteWasOffline;
+
+  /// Reactive flag reflecting whether the last pantry operation fell back to
+  /// the local SQLite cache (offline) or reached Supabase.
+  static ValueListenable<bool> get offlineListenable =>
+      _SupabasePantryRepository.offlineNotifier;
 }
 
 /// Items expired for longer than this many days are archived (status set to
@@ -55,6 +62,8 @@ class _SupabasePantryRepository implements PantryRepository {
   /// Set by the most recent write so the UI can tell the user their change
   /// was queued locally instead of synced.
   static bool lastWriteWasOffline = false;
+
+  static final ValueNotifier<bool> offlineNotifier = ValueNotifier<bool>(false);
 
   PantryLocalDb get _local => PantryLocalDb.instance;
 
@@ -109,9 +118,11 @@ class _SupabasePantryRepository implements PantryRepository {
       final rows = await _selectRemote(client, user.id);
       final mapped = rows.map(PantryItem.fromSupabaseRow).toList();
       await _local.replaceCache(rows);
+      offlineNotifier.value = false;
       return mapped;
     } on Exception catch (e) {
       if (!_isNetworkError(e)) rethrow;
+      offlineNotifier.value = true;
       return _readCachedItems();
     }
   }
@@ -231,6 +242,7 @@ class _SupabasePantryRepository implements PantryRepository {
     }
 
     lastWriteWasOffline = false;
+    offlineNotifier.value = false;
     try {
       // Upload any new photo first so the insert can carry its public URL. A
       // network failure here drops into the offline queue below (the queued
@@ -252,6 +264,7 @@ class _SupabasePantryRepository implements PantryRepository {
     } on Exception catch (e) {
       if (!_isNetworkError(e)) rethrow;
       lastWriteWasOffline = true;
+      offlineNotifier.value = true;
       // Offline: queue the insert and show it from the local cache. Photos
       // are not cached offline — the queued copy keeps any existing URL.
       final offlinePayload = {
@@ -278,6 +291,7 @@ class _SupabasePantryRepository implements PantryRepository {
     }
 
     lastWriteWasOffline = false;
+    offlineNotifier.value = false;
     try {
       var imageUrl = draft.imageUrl;
       if (draft.imagePath != null) {
@@ -295,6 +309,7 @@ class _SupabasePantryRepository implements PantryRepository {
     } on Exception catch (e) {
       if (!_isNetworkError(e)) rethrow;
       lastWriteWasOffline = true;
+      offlineNotifier.value = true;
       final offlinePayload = {
         ..._payloadFor(draft),
         if (draft.imageUrl != null) 'image_url': draft.imageUrl,
@@ -317,6 +332,7 @@ class _SupabasePantryRepository implements PantryRepository {
     }
 
     lastWriteWasOffline = false;
+    offlineNotifier.value = false;
     try {
       await client
           .from('pantry_items')
@@ -326,6 +342,7 @@ class _SupabasePantryRepository implements PantryRepository {
     } on Exception catch (e) {
       if (!_isNetworkError(e)) rethrow;
       lastWriteWasOffline = true;
+      offlineNotifier.value = true;
       await _local.removeCacheRow(id);
       await _local.enqueueOp('delete', id);
     }
