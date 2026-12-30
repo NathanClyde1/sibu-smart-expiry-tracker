@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 /// SibuPantry design tokens — ported from the Stitch design export
-/// (`stitch_sibu_food_saver_ui/sibupantry_design_system.md`). One source of
+/// (`design-reference/stitch_sibu_food_saver_ui/sibupantry_design_system.md`). One source of
 /// truth for colours, type, shape and surface layering so feature screens
 /// stay consistent. Extend here, not inside screens.
 abstract final class AppColors {
