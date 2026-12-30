@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/food_categories.dart';
@@ -76,15 +78,22 @@ class PantryItemTile extends StatelessWidget {
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: item.imageUrl != null
-                        ? Image.network(
-                            item.imageUrl!,
-                            fit: BoxFit.cover,
-                            errorBuilder: (context, error, stackTrace) =>
-                                Icon(spec.icon, color: spec.iconColor),
-                          )
+                        ? (item.imageUrl!.startsWith('http')
+                              ? Image.network(
+                                  item.imageUrl!,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (context, error, stackTrace) =>
+                                      Icon(spec.icon, color: spec.iconColor),
+                                )
+                              : Image.file(
+                                  File(item.imageUrl!),
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (context, error, stackTrace) =>
+                                      Icon(spec.icon, color: spec.iconColor),
+                                ))
                         : spec.illustration != null
-                            ? Image.asset(spec.illustration!, fit: BoxFit.cover)
-                            : Icon(spec.icon, color: spec.iconColor),
+                        ? Image.asset(spec.illustration!, fit: BoxFit.cover)
+                        : Icon(spec.icon, color: spec.iconColor),
                   ),
                   const SizedBox(width: 13),
                   Expanded(

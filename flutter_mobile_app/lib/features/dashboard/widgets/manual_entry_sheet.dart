@@ -141,13 +141,23 @@ class _ManualEntrySheetState extends State<ManualEntrySheet> {
                           ] else if (widget.item?.imageUrl != null) ...[
                             ClipRRect(
                               borderRadius: BorderRadius.circular(12),
-                              child: Image.network(
-                                widget.item!.imageUrl!,
-                                height: 140,
-                                fit: BoxFit.cover,
-                                errorBuilder: (context, error, stackTrace) =>
-                                    const SizedBox(height: 0),
-                              ),
+                              child: widget.item!.imageUrl!.startsWith('http')
+                                  ? Image.network(
+                                      widget.item!.imageUrl!,
+                                      height: 140,
+                                      fit: BoxFit.cover,
+                                      errorBuilder:
+                                          (context, error, stackTrace) =>
+                                              const SizedBox(height: 0),
+                                    )
+                                  : Image.file(
+                                      File(widget.item!.imageUrl!),
+                                      height: 140,
+                                      fit: BoxFit.cover,
+                                      errorBuilder:
+                                          (context, error, stackTrace) =>
+                                              const SizedBox(height: 0),
+                                    ),
                             ),
                             const SizedBox(height: 8),
                             const Text(

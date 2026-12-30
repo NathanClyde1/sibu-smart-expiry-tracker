@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:sqflite/sqflite.dart' show getDatabasesPath;
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -158,21 +159,43 @@ class _SupabasePantryRepository implements PantryRepository {
       final kind = op['op'] as String;
       final itemId = op['item_id'] as String;
       try {
+        String? localPhotoToClean;
         switch (kind) {
           case 'insert':
-            final payload = _decodePayload(op['payload']);
-            await client.from('pantry_items').insert({
-              'id': itemId,
-              'user_id': userId,
-              ...payload,
-            });
           case 'update':
             final payload = _decodePayload(op['payload']);
-            await client
-                .from('pantry_items')
-                .update(payload)
-                .eq('id', itemId)
-                .eq('user_id', userId);
+            final localPhotoPath =
+                payload.remove('local_photo_path') as String?;
+            // Never send a local filesystem path to Postgres as image_url.
+            if (payload['image_url'] != null &&
+                !_isRemoteUrl(payload['image_url'] as String?)) {
+              payload.remove('image_url');
+            }
+            // Upload the offline photo first; if still offline this throws
+            // and the whole operation stays queued for the next retry.
+            if (localPhotoPath != null &&
+                localPhotoPath.isNotEmpty &&
+                await File(localPhotoPath).exists()) {
+              payload['image_url'] = await _uploadImage(
+                client,
+                userId,
+                localPhotoPath,
+              );
+              localPhotoToClean = localPhotoPath;
+            }
+            if (kind == 'insert') {
+              await client.from('pantry_items').insert({
+                'id': itemId,
+                'user_id': userId,
+                ...payload,
+              });
+            } else {
+              await client
+                  .from('pantry_items')
+                  .update(payload)
+                  .eq('id', itemId)
+                  .eq('user_id', userId);
+            }
           case 'delete':
             await client
                 .from('pantry_items')
@@ -183,6 +206,13 @@ class _SupabasePantryRepository implements PantryRepository {
         // Remove each op as soon as it succeeds so a later failure never
         // replays (and duplicate-key-blocks) operations that already landed.
         await _local.removePendingOp(op['seq'] as int);
+        if (localPhotoToClean != null) {
+          try {
+            await File(localPhotoToClean).delete();
+          } on Exception {
+            // Temp photo cleanup is best-effort only.
+          }
+        }
       } on PostgrestException catch (e) {
         // A retried insert that already landed (unique_violation) is done.
         if (kind == 'insert' && e.code == '23505') {
@@ -211,9 +241,43 @@ class _SupabasePantryRepository implements PantryRepository {
   /// else (socket errors, DNS failures, timeouts) is treated as offline.
   bool _isNetworkError(Object error) {
     if (error is PostgrestException) return error.code == null;
-    return error is SocketException ||
+    if (error is SocketException ||
         error is HttpException ||
-        error is TimeoutException;
+        error is TimeoutException) {
+      return true;
+    }
+    // Storage upload failures wrap transport errors inside a StorageException.
+    final message = error.toString();
+    return message.contains('Failed host lookup') ||
+        message.contains('SocketException') ||
+        message.contains('Network is unreachable') ||
+        message.contains('Connection closed') ||
+        message.contains('Connection timed out') ||
+        message.contains('Software caused connection abort');
+  }
+
+  bool _isRemoteUrl(String? url) => url != null && url.startsWith('http');
+
+  /// Copies a camera/gallery photo into app-owned internal storage so it
+  /// survives until connectivity returns and the upload queue runs.
+  Future<String?> _persistOfflinePhoto(
+    String itemId,
+    String? sourcePath,
+  ) async {
+    if (sourcePath == null || sourcePath.isEmpty) return null;
+    try {
+      final ext = sourcePath.split('.').last.toLowerCase();
+      final safeExt = ext.isEmpty || ext.length > 5 ? 'jpg' : ext;
+      final dir = Directory('${await getDatabasesPath()}/offline_photos');
+      await dir.create(recursive: true);
+      final dest = '${dir.path}/$itemId.$safeExt';
+      if (sourcePath != dest) {
+        await File(sourcePath).copy(dest);
+      }
+      return dest;
+    } on Exception {
+      return sourcePath;
+    }
   }
 
   Future<void> _archiveExpiredItems(
@@ -245,8 +309,8 @@ class _SupabasePantryRepository implements PantryRepository {
     offlineNotifier.value = false;
     try {
       // Upload any new photo first so the insert can carry its public URL. A
-      // network failure here drops into the offline queue below (the queued
-      // copy simply has no photo — images are not cached offline).
+      // network failure here drops into the offline queue below, which keeps
+      // a local copy of the photo for deferred upload.
       var imageUrl = draft.imageUrl;
       if (draft.imagePath != null) {
         imageUrl = await _uploadImage(client, user.id, draft.imagePath!);
@@ -265,19 +329,31 @@ class _SupabasePantryRepository implements PantryRepository {
       if (!_isNetworkError(e)) rethrow;
       lastWriteWasOffline = true;
       offlineNotifier.value = true;
-      // Offline: queue the insert and show it from the local cache. Photos
-      // are not cached offline — the queued copy keeps any existing URL.
-      final offlinePayload = {
-        ..._payloadFor(draft),
-        if (draft.imageUrl != null) 'image_url': draft.imageUrl,
-      };
+      // Offline: keep the photo on-device for display now and upload it
+      // before replaying the queued insert once back online.
       final localId = generateUuidV4();
+      final localPhotoPath = await _persistOfflinePhoto(
+        localId,
+        draft.imagePath,
+      );
+      final remoteImageUrl = _isRemoteUrl(draft.imageUrl)
+          ? draft.imageUrl
+          : null;
       await _local.upsertCacheRow({
         'id': localId,
-        ...offlinePayload,
+        ..._payloadFor(draft),
+        'image_url': localPhotoPath ?? remoteImageUrl,
         'sync_status': 'pending',
       });
-      await _local.enqueueOp('insert', localId, payload: offlinePayload);
+      await _local.enqueueOp(
+        'insert',
+        localId,
+        payload: {
+          ..._payloadFor(draft),
+          if (remoteImageUrl != null) 'image_url': remoteImageUrl,
+          if (localPhotoPath != null) 'local_photo_path': localPhotoPath,
+        },
+      );
       return localId;
     }
   }
@@ -310,16 +386,25 @@ class _SupabasePantryRepository implements PantryRepository {
       if (!_isNetworkError(e)) rethrow;
       lastWriteWasOffline = true;
       offlineNotifier.value = true;
-      final offlinePayload = {
-        ..._payloadFor(draft),
-        if (draft.imageUrl != null) 'image_url': draft.imageUrl,
-      };
+      final localPhotoPath = await _persistOfflinePhoto(id, draft.imagePath);
+      final remoteImageUrl = _isRemoteUrl(draft.imageUrl)
+          ? draft.imageUrl
+          : null;
       await _local.upsertCacheRow({
         'id': id,
-        ...offlinePayload,
+        ..._payloadFor(draft),
+        'image_url': localPhotoPath ?? remoteImageUrl,
         'sync_status': 'pending',
       });
-      await _local.enqueueOp('update', id, payload: offlinePayload);
+      await _local.enqueueOp(
+        'update',
+        id,
+        payload: {
+          ..._payloadFor(draft),
+          if (remoteImageUrl != null) 'image_url': remoteImageUrl,
+          if (localPhotoPath != null) 'local_photo_path': localPhotoPath,
+        },
+      );
     }
   }
 
