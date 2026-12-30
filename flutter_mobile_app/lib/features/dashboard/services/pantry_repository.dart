@@ -77,6 +77,8 @@ class _SupabasePantryRepository implements PantryRepository {
     'item_name': draft.name,
     'category': draft.category,
     'expiry_date': _formatDate(draft.expiryDate),
+    'purchase_date': _formatDate(draft.purchaseDate),
+    'storage_location': draft.storageLocation,
     'quantity': draft.quantity,
     'status': 'active',
   };
@@ -118,18 +120,18 @@ class _SupabasePantryRepository implements PantryRepository {
       await _archiveExpiredItems(client, user.id);
       final rows = await _selectRemote(client, user.id);
       final mapped = rows.map(PantryItem.fromSupabaseRow).toList();
-      await _local.replaceCache(rows);
+      await _local.replaceCache(rows, user.id);
       offlineNotifier.value = false;
       return mapped;
     } on Exception catch (e) {
       if (!_isNetworkError(e)) rethrow;
       offlineNotifier.value = true;
-      return _readCachedItems();
+      return _readCachedItems(user.id);
     }
   }
 
-  Future<List<PantryItem>> _readCachedItems() async {
-    final rows = await _local.readCache();
+  Future<List<PantryItem>> _readCachedItems(String userId) async {
+    final rows = await _local.readCache(userId);
     return rows
         .where((row) => row['status'] == 'active')
         .map(PantryItem.fromSupabaseRow)
@@ -143,7 +145,8 @@ class _SupabasePantryRepository implements PantryRepository {
     final rows = await client
         .from('pantry_items')
         .select(
-          'id, item_name, expiry_date, category, quantity, status, image_url',
+          'id, item_name, expiry_date, purchase_date, storage_location, '
+          'category, quantity, status, image_url',
         )
         .eq('user_id', userId)
         .eq('status', 'active')
@@ -152,7 +155,9 @@ class _SupabasePantryRepository implements PantryRepository {
   }
 
   Future<void> _flushPendingOps(SupabaseClient client, String userId) async {
-    final ops = await _local.readPendingOps();
+    // Only replay THIS account's queued ops; other users' offline writes stay
+    // queued on-device until they sign in again.
+    final ops = await _local.readPendingOps(userId);
     if (ops.isEmpty) return;
 
     for (final op in ops) {
@@ -344,10 +349,11 @@ class _SupabasePantryRepository implements PantryRepository {
         ..._payloadFor(draft),
         'image_url': localPhotoPath ?? remoteImageUrl,
         'sync_status': 'pending',
-      });
+      }, user.id);
       await _local.enqueueOp(
         'insert',
         localId,
+        ownerId: user.id,
         payload: {
           ..._payloadFor(draft),
           if (remoteImageUrl != null) 'image_url': remoteImageUrl,
@@ -395,10 +401,11 @@ class _SupabasePantryRepository implements PantryRepository {
         ..._payloadFor(draft),
         'image_url': localPhotoPath ?? remoteImageUrl,
         'sync_status': 'pending',
-      });
+      }, user.id);
       await _local.enqueueOp(
         'update',
         id,
+        ownerId: user.id,
         payload: {
           ..._payloadFor(draft),
           if (remoteImageUrl != null) 'image_url': remoteImageUrl,
@@ -428,8 +435,8 @@ class _SupabasePantryRepository implements PantryRepository {
       if (!_isNetworkError(e)) rethrow;
       lastWriteWasOffline = true;
       offlineNotifier.value = true;
-      await _local.removeCacheRow(id);
-      await _local.enqueueOp('delete', id);
+      await _local.removeCacheRow(id, user.id);
+      await _local.enqueueOp('delete', id, ownerId: user.id);
     }
   }
 }

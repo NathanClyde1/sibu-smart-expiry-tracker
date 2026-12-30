@@ -16,7 +16,7 @@ class ManualPantryItemDraft {
   final DateTime purchaseDate;
   final DateTime expiryDate;
 
-  /// UI-only until Supabase confirms a storage-location field.
+  /// Where the food is stored (Pantry / Kitchen / Fridge / Freezer).
   final String storageLocation;
 
   /// Local photo (from camera/gallery) to upload when the item is saved.

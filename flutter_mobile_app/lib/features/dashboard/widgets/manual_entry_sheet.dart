@@ -48,7 +48,13 @@ class _ManualEntrySheetState extends State<ManualEntrySheet> {
     _category = item.category;
     _expiryDate = item.expiryDate;
     final today = DateUtils.dateOnly(DateTime.now());
-    _purchaseDate = item.expiryDate.isBefore(today) ? item.expiryDate : today;
+    _purchaseDate =
+        item.purchaseDate ??
+        (item.expiryDate.isBefore(today) ? item.expiryDate : today);
+    final savedLocation = item.storageLocation;
+    if (savedLocation != null && _locations.contains(savedLocation)) {
+      _location = savedLocation;
+    }
   }
 
   @override
