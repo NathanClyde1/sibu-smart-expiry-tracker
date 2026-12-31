@@ -18,11 +18,19 @@ class _SyncAlertsScreenState extends State<SyncAlertsScreen> {
 
   bool? _threeDays;
   bool? _oneDay;
+  bool _notificationsAllowed = true;
+  bool _requestingPermission = false;
+  List<_ReminderPreview> _upcoming = const [];
 
   @override
   void initState() {
     super.initState();
-    _loadToggles();
+    _loadInitial();
+  }
+
+  Future<void> _loadInitial() async {
+    await _loadToggles();
+    await Future.wait([_refreshPermission(), _reloadUpcoming()]);
   }
 
   Future<void> _loadToggles() async {
@@ -35,23 +43,97 @@ class _SyncAlertsScreenState extends State<SyncAlertsScreen> {
     });
   }
 
+  Future<void> _refreshPermission() async {
+    final allowed = await _notifications.areNotificationsAllowed();
+    if (!mounted) return;
+    setState(() => _notificationsAllowed = allowed);
+  }
+
   Future<void> _applyToggles() async {
-    await _notifications.setThreeDaysEnabled(_threeDays ?? true);
-    await _notifications.setOneDayEnabled(_oneDay ?? true);
-    // Turning a reminder point back on reschedules it for every active item.
-    if ((_threeDays ?? true) || (_oneDay ?? true)) {
-      try {
-        final items = await PantryRepository.supabase().fetchItems();
-        for (final item in items) {
-          await _notifications.scheduleForItem(
-            itemId: item.id,
-            itemName: item.name,
-            expiryDate: item.expiryDate,
-          );
-        }
-      } catch (_) {
-        // Offline or fetch failure: items reschedule on next save instead.
+    final threeOn = _threeDays ?? true;
+    final oneOn = _oneDay ?? true;
+    await _notifications.setThreeDaysEnabled(threeOn);
+    await _notifications.setOneDayEnabled(oneOn);
+    // With both switches off, cancel every queued alarm so previously
+    // scheduled reminders cannot still fire.
+    if (!threeOn && !oneOn) {
+      await _notifications.cancelAll();
+      return;
+    }
+    // Turning a reminder point on/off reschedules for every active item (the
+    // service cancels each item's old alarms before scheduling enabled ones).
+    try {
+      final items = await PantryRepository.supabase().fetchItems();
+      for (final item in items) {
+        await _notifications.scheduleForItem(
+          itemId: item.id,
+          itemName: item.name,
+          expiryDate: item.expiryDate,
+        );
       }
+    } catch (_) {
+      // Offline or fetch failure: items reschedule on next save instead.
+    }
+  }
+
+  Future<void> _reloadUpcoming() async {
+    final threeOn = _threeDays ?? true;
+    final oneOn = _oneDay ?? true;
+    if (!threeOn && !oneOn) {
+      if (mounted) setState(() => _upcoming = const []);
+      return;
+    }
+    List<_ReminderPreview> previews = const [];
+    try {
+      final items = await PantryRepository.supabase().fetchItems();
+      final now = DateTime.now();
+      final list = <_ReminderPreview>[];
+      for (final item in items) {
+        for (final daysBefore in [if (threeOn) 3, if (oneOn) 1]) {
+          final expiryDay = DateTime(
+            item.expiryDate.year,
+            item.expiryDate.month,
+            item.expiryDate.day,
+          );
+          final at = expiryDay
+              .subtract(Duration(days: daysBefore))
+              .add(const Duration(hours: 9));
+          if (at.isAfter(now)) {
+            list.add(
+              _ReminderPreview(
+                itemName: item.name,
+                daysBefore: daysBefore,
+                at: at,
+              ),
+            );
+          }
+        }
+      }
+      list.sort((a, b) => a.at.compareTo(b.at));
+      previews = list.take(3).toList();
+    } catch (_) {
+      // Offline/fetch error: keep the card's empty state rather than blocking UI.
+    }
+    if (mounted) setState(() => _upcoming = previews);
+  }
+
+  Future<void> _requestPermission() async {
+    if (_requestingPermission) return;
+    setState(() => _requestingPermission = true);
+    final allowed = await _notifications.requestNotificationsPermission();
+    if (!mounted) return;
+    setState(() {
+      _notificationsAllowed = allowed;
+      _requestingPermission = false;
+    });
+    if (!allowed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Enable notifications for Keep & Clear in system settings to receive reminders.',
+          ),
+        ),
+      );
     }
   }
 
@@ -77,9 +159,10 @@ class _SyncAlertsScreenState extends State<SyncAlertsScreen> {
                   value: three ?? true,
                   onChanged: three == null
                       ? null
-                      : (value) {
+                      : (value) async {
                           setState(() => _threeDays = value);
-                          _applyToggles();
+                          await _applyToggles();
+                          await _reloadUpcoming();
                         },
                   activeTrackColor: const Color(0xFF1F7A52),
                   activeColor: Colors.white,
@@ -102,9 +185,10 @@ class _SyncAlertsScreenState extends State<SyncAlertsScreen> {
                   value: one ?? true,
                   onChanged: one == null
                       ? null
-                      : (value) {
+                      : (value) async {
                           setState(() => _oneDay = value);
-                          _applyToggles();
+                          await _applyToggles();
+                          await _reloadUpcoming();
                         },
                   activeTrackColor: const Color(0xFF1F7A52),
                   activeColor: Colors.white,
@@ -120,40 +204,13 @@ class _SyncAlertsScreenState extends State<SyncAlertsScreen> {
                   ),
                   subtitle: const Text('Last call before it becomes waste'),
                 ),
-                const Divider(height: 1, color: Color(0xFFDFE7E2)),
-                const SwitchListTile(
-                  value: false,
-                  onChanged: null,
-                  activeTrackColor: Color(0xFF1F7A52),
-                  activeColor: Colors.white,
-                  inactiveTrackColor: Color(0xFFE3E9E5),
-                  inactiveThumbColor: Colors.white,
-                  title: Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          'Weekly summary',
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: Color(0xFF20352A),
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      SizedBox(width: 8),
-                      _ComingSoonBadge(),
-                    ],
-                  ),
-                  subtitle: Text(
-                    'A short digest of what your household throws out',
-                  ),
-                ),
               ],
             ),
           ),
           const SizedBox(height: 16),
-          const _SyncStatusCard(),
+          _buildPermissionCard(),
+          const SizedBox(height: 16),
+          _buildUpcomingCard(),
           const SizedBox(height: 16),
           Center(
             child: TextButton.icon(
@@ -182,65 +239,155 @@ class _SyncAlertsScreenState extends State<SyncAlertsScreen> {
       ),
     );
   }
-}
 
-/// Subtle rounded badge marking a settings row as not yet available.
-class _ComingSoonBadge extends StatelessWidget {
-  const _ComingSoonBadge();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF1F5EF),
-        borderRadius: BorderRadius.circular(999),
+  Widget _buildPermissionCard() {
+    final allowed = _notificationsAllowed;
+    return SurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: allowed
+                      ? const Color(0xFFE8F3EC)
+                      : const Color(0xFFFFF3E0),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  allowed
+                      ? Icons.notifications_active_outlined
+                      : Icons.notifications_off_outlined,
+                  size: 20,
+                  color: allowed
+                      ? const Color(0xFF1F7A52)
+                      : const Color(0xFF9A5B13),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      allowed ? 'Device alerts enabled' : 'Device alerts blocked',
+                      style: const TextStyle(
+                        color: Color(0xFF20352A),
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      allowed
+                          ? 'Reminders arrive on this device at 09:00.'
+                          : 'Android is currently blocking notifications for this app.',
+                      style: const TextStyle(
+                        color: Color(0xFF5D6F66),
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (!allowed) ...[
+            const SizedBox(height: 12),
+            FilledButton.tonalIcon(
+              onPressed: _requestingPermission ? null : _requestPermission,
+              icon: const Icon(Icons.notifications_outlined, size: 18),
+              label: Text(
+                _requestingPermission ? 'Requesting...' : 'Enable notifications',
+              ),
+            ),
+          ],
+        ],
       ),
-      child: const Text(
-        'Coming soon',
-        style: TextStyle(
-          fontSize: 10.5,
-          fontWeight: FontWeight.w700,
-          color: Color(0xFF5D6F66),
-        ),
+    );
+  }
+
+  Widget _buildUpcomingCard() {
+    final anyOn = (_threeDays ?? true) || (_oneDay ?? true);
+    return SurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.schedule_outlined, size: 20, color: Color(0xFF1F7A52)),
+              SizedBox(width: 8),
+              Text(
+                'Next scheduled reminders',
+                style: TextStyle(
+                  color: Color(0xFF20352A),
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (!anyOn)
+            const Text(
+              'Both reminder types are off. Turn either switch on to schedule expiry alerts.',
+              style: TextStyle(color: Color(0xFF5D6F66), fontSize: 12.5),
+            )
+          else if (_upcoming.isEmpty)
+            const Text(
+              'No upcoming reminders in the next few days — new items you save with later expiry dates will appear here.',
+              style: TextStyle(color: Color(0xFF5D6F66), fontSize: 12.5),
+            )
+          else
+            for (var i = 0; i < _upcoming.length; i++) ...[
+              if (i > 0) const Divider(height: 14, color: Color(0xFFF0F3F1)),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _upcoming[i].itemName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFF20352A),
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    _upcoming[i].label,
+                    style: const TextStyle(
+                      color: Color(0xFF5D6F66),
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+        ],
       ),
     );
   }
 }
 
-/// Sync + reminders state note for the signed-in household.
-class _SyncStatusCard extends StatelessWidget {
-  const _SyncStatusCard();
+class _ReminderPreview {
+  const _ReminderPreview({
+    required this.itemName,
+    required this.daysBefore,
+    required this.at,
+  });
 
-  @override
-  Widget build(BuildContext context) {
-    return const SurfaceCard(
-      child: Row(
-        children: [
-          Icon(
-            Icons.notifications_active_outlined,
-            size: 22,
-            color: Color(0xFF1F7A52),
-          ),
-          SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Expiry reminders on',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-                ),
-                SizedBox(height: 2),
-                Text(
-                  'Reminders are scheduled on this device when you save an item. Pantry data syncs with Supabase.',
-                  style: TextStyle(fontSize: 12.5, color: Color(0xFF5D6F66)),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
+  final String itemName;
+  final int daysBefore;
+  final DateTime at;
+
+  String get label {
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${daysBefore}d · ${two(at.day)}/${two(at.month)} ${two(at.hour)}:${two(at.minute)}';
   }
 }

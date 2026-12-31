@@ -161,6 +161,30 @@ class ExpiryNotificationService {
     } catch (_) {}
   }
 
+  /// Live Android notification permission state for the Alerts status card.
+  Future<bool> areNotificationsAllowed() async {
+    try {
+      final android = _plugin
+          .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>();
+      return await android?.areNotificationsEnabled() ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// Requests notification permission (Android 13+) and returns the resulting
+  /// enabled state, including when the user was sent to system settings.
+  Future<bool> requestNotificationsPermission() async {
+    try {
+      await _plugin
+          .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>()
+          ?.requestNotificationsPermission();
+    } catch (_) {}
+    return areNotificationsAllowed();
+  }
+
   /// Cancels everything (used when a reminder toggle is turned off).
   Future<void> cancelAll() async {
     if (!_initialized) return;
