@@ -130,7 +130,11 @@ class PantryViewModel extends ChangeNotifier {
     }
   }
 
-  /// Creates or updates an item through the repository, then refreshes state.
+  /// Creates or updates an item through the repository, then refreshes state
+  /// in the background. Returning as soon as the write finishes lets the form
+  /// close immediately instead of sitting on "Saving..." through a slow full
+  /// network refresh. [_load] uses a request generation counter so overlapping
+  /// refreshes never overwrite newer results.
   /// Returns the persisted item ID (useful for notification scheduling).
   Future<String> saveItem(
     ManualPantryItemDraft draft, {
@@ -143,14 +147,15 @@ class PantryViewModel extends ChangeNotifier {
       await _repository.updateItem(existing.id, draft);
       id = existing.id;
     }
-    await _load(initial: false);
+    unawaited(_load(initial: false));
     return id;
   }
 
-  /// Deletes an item through the repository and refreshes state.
+  /// Deletes an item through the repository and refreshes state in the
+  /// background so the UI updates promptly after the write.
   Future<void> deleteItem(PantryItem item) async {
     await _repository.deleteItem(item.id);
-    await _load(initial: false);
+    unawaited(_load(initial: false));
   }
 
   void _notify() {

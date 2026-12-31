@@ -42,6 +42,9 @@ class PantryDashboardScreen extends StatefulWidget {
 
 class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
   late final PantryViewModel _viewModel;
+  bool _optionsSheetOpen = false;
+  bool _manualSheetOpen = false;
+  bool _cameraRouteOpen = false;
 
   @override
   void initState() {
@@ -681,6 +684,8 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
   }
 
   void _showAddItemOptions() {
+    if (_optionsSheetOpen) return;
+    _optionsSheetOpen = true;
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: AppColors.background,
@@ -702,27 +707,33 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
           _showManualEntry();
         },
       ),
-    );
+    ).whenComplete(() => _optionsSheetOpen = false);
   }
 
   void _openCamera({required bool fromGallery}) {
-    Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (cameraContext) => CameraCaptureScreen(
-          fromGallery: fromGallery,
-          onClose: () => Navigator.of(cameraContext).pop(),
-          onManualEntry: (photo) {
-            Navigator.of(cameraContext).pop();
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) _showManualEntry(initialPhoto: photo);
-            });
-          },
-        ),
-      ),
-    );
+    if (_cameraRouteOpen) return;
+    _cameraRouteOpen = true;
+    Navigator.of(context)
+        .push<void>(
+          MaterialPageRoute(
+            builder: (cameraContext) => CameraCaptureScreen(
+              fromGallery: fromGallery,
+              onClose: () => Navigator.of(cameraContext).pop(),
+              onManualEntry: (photo) {
+                Navigator.of(cameraContext).pop();
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) _showManualEntry(initialPhoto: photo);
+                });
+              },
+            ),
+          ),
+        )
+        .whenComplete(() => _cameraRouteOpen = false);
   }
 
   void _showManualEntry({PantryItem? item, XFile? initialPhoto}) {
+    if (_manualSheetOpen) return;
+    _manualSheetOpen = true;
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: AppColors.background,
@@ -747,7 +758,7 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
           }
         },
       ),
-    );
+    ).whenComplete(() => _manualSheetOpen = false);
   }
 }
 

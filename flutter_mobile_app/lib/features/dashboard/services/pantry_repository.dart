@@ -312,6 +312,12 @@ class _SupabasePantryRepository implements PantryRepository {
 
     lastWriteWasOffline = false;
     offlineNotifier.value = false;
+    // Generate the primary key up front and use it for BOTH the online insert
+    // and any offline-queue fallback. If the server commits the online insert
+    // but the response is lost (timeout/drop), replaying the queued insert
+    // uses the same id and is safely ignored via the 23505 handler in
+    // _flushPendingOps instead of creating a duplicate item.
+    final itemId = generateUuidV4();
     try {
       // Upload any new photo first so the insert can carry its public URL. A
       // network failure here drops into the offline queue below, which keeps
@@ -324,19 +330,19 @@ class _SupabasePantryRepository implements PantryRepository {
         ..._payloadFor(draft),
         if (imageUrl != null) 'image_url': imageUrl,
       };
-      final row = await client
-          .from('pantry_items')
-          .insert({'user_id': user.id, ...payload})
-          .select('id')
-          .single();
-      return row['id'] as String;
+      await client.from('pantry_items').insert({
+        'id': itemId,
+        'user_id': user.id,
+        ...payload,
+      });
+      return itemId;
     } on Exception catch (e) {
       if (!_isNetworkError(e)) rethrow;
       lastWriteWasOffline = true;
       offlineNotifier.value = true;
       // Offline: keep the photo on-device for display now and upload it
       // before replaying the queued insert once back online.
-      final localId = generateUuidV4();
+      final localId = itemId;
       final localPhotoPath = await _persistOfflinePhoto(
         localId,
         draft.imagePath,

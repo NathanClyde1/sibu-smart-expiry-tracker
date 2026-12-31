@@ -48,7 +48,14 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
   String? _recognitionError;
   bool _isPicking = false;
   bool _isRecognizing = false;
+  bool _hasContinued = false;
   late bool _useGallery;
+
+  void _continueToManualEntry() {
+    if (_hasContinued || _isPicking || _isRecognizing) return;
+    _hasContinued = true;
+    widget.onManualEntry(_selectedImage);
+  }
 
   @override
   void initState() {
@@ -362,7 +369,9 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen> {
                   ),
                   const SizedBox(height: 8),
                   FilledButton.tonalIcon(
-                    onPressed: () => widget.onManualEntry(_selectedImage),
+                    onPressed: _isPicking || _isRecognizing
+                        ? null
+                        : _continueToManualEntry,
                     icon: const Icon(Icons.edit_outlined),
                     label: const Text('Enter details manually'),
                   ),
