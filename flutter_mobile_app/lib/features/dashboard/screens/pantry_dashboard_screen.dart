@@ -733,24 +733,16 @@ class _PantryDashboardScreenState extends State<PantryDashboardScreen> {
       builder: (_) => ManualEntrySheet(
         item: item,
         initialPhoto: initialPhoto,
+        // The sheet awaits this callback and pops itself once only; errors
+        // bubble back to the sheet so it stays open with an inline message.
         onSave: (draft) async {
-          try {
-            final itemId = await _viewModel.saveItem(draft, existing: item);
-            await ExpiryNotificationService.instance.scheduleForItem(
-              itemId: itemId,
-              itemName: draft.name,
-              expiryDate: draft.expiryDate,
-            );
-          } catch (e) {
-            if (!mounted) return;
-            ScaffoldMessenger.of(
-              context,
-            ).showSnackBar(SnackBar(content: Text('Could not save item: $e')));
-            return;
-          }
-          if (!mounted) return;
-          Navigator.of(context).pop();
-          if (PantryRepository.lastWriteWasOfflineFlag) {
+          final itemId = await _viewModel.saveItem(draft, existing: item);
+          await ExpiryNotificationService.instance.scheduleForItem(
+            itemId: itemId,
+            itemName: draft.name,
+            expiryDate: draft.expiryDate,
+          );
+          if (mounted && PantryRepository.lastWriteWasOfflineFlag) {
             _showMessage('Saved offline — will sync when you are back online.');
           }
         },

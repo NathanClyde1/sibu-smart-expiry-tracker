@@ -14,7 +14,7 @@ class ManualEntrySheet extends StatefulWidget {
     this.initialPhoto,
   });
 
-  final ValueChanged<ManualPantryItemDraft>? onSave;
+  final Future<void> Function(ManualPantryItemDraft)? onSave;
   final PantryItem? item;
 
   /// Photo chosen in the camera/gallery flow; uploaded when the item saves.
@@ -36,6 +36,7 @@ class _ManualEntrySheetState extends State<ManualEntrySheet> {
   DateTime _purchaseDate = DateTime.now();
   DateTime _expiryDate = DateTime.now().add(const Duration(days: 7));
   String? _saveMessage;
+  bool _isSaving = false;
 
   @override
   void initState() {
@@ -284,10 +285,20 @@ class _ManualEntrySheetState extends State<ManualEntrySheet> {
                           ],
                           const SizedBox(height: 16),
                           FilledButton.icon(
-                            onPressed: _submit,
-                            icon: const Icon(Icons.check_rounded),
+                            onPressed: _isSaving ? null : _submit,
+                            icon: _isSaving
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.check_rounded),
                             label: Text(
-                              widget.item == null
+                              _isSaving
+                                  ? 'Saving...'
+                                  : widget.item == null
                                   ? 'Save Food Item'
                                   : 'Save Changes',
                             ),
@@ -380,7 +391,8 @@ class _ManualEntrySheetState extends State<ManualEntrySheet> {
     });
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (_isSaving) return;
     if (!_formKey.currentState!.validate()) return;
     if (_expiryDate.isBefore(_purchaseDate)) {
       setState(
@@ -391,9 +403,6 @@ class _ManualEntrySheetState extends State<ManualEntrySheet> {
 
     final save = widget.onSave;
     if (save == null) {
-      // TODO(pantry): persist this validated draft through
-      // `features/dashboard/services/pantry_repository.dart` after confirming
-      // the deployed pantry schema and write policy.
       setState(
         () => _saveMessage =
             'Saving is not connected yet. This item has not been saved.',
@@ -401,18 +410,34 @@ class _ManualEntrySheetState extends State<ManualEntrySheet> {
       return;
     }
 
-    save(
-      ManualPantryItemDraft(
-        name: _nameController.text.trim(),
-        category: _category,
-        quantity: int.parse(_quantityController.text),
-        purchaseDate: _purchaseDate,
-        expiryDate: _expiryDate,
-        storageLocation: _location,
-        imagePath: widget.initialPhoto?.path,
-        imageUrl: widget.item?.imageUrl,
-      ),
-    );
+    setState(() {
+      _isSaving = true;
+      _saveMessage = null;
+    });
+
+    try {
+      await save(
+        ManualPantryItemDraft(
+          name: _nameController.text.trim(),
+          category: _category,
+          quantity: int.parse(_quantityController.text),
+          purchaseDate: _purchaseDate,
+          expiryDate: _expiryDate,
+          storageLocation: _location,
+          imagePath: widget.initialPhoto?.path,
+          imageUrl: widget.item?.imageUrl,
+        ),
+      );
+      // Close only this bottom sheet, and only if it is still open (if the
+      // user dismissed it during a slow save, never pop the page underneath).
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isSaving = false;
+        _saveMessage = 'Could not save item: $e';
+      });
+    }
   }
 }
 
