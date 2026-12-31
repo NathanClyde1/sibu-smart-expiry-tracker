@@ -127,9 +127,11 @@ void main() {
         );
         final id = await vm.saveItem(draft);
         expect(id, isNotEmpty);
+        await _settle(vm);
         expect(vm.items.single.name, 'Tomato');
 
         await vm.deleteItem(vm.items.single);
+        await _settle(vm);
         expect(vm.items, isEmpty);
         expect(repo.deletedIds, hasLength(1));
         vm.dispose();
